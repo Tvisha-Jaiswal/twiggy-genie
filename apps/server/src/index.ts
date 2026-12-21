@@ -21,6 +21,7 @@ import {
   handleUpdateCartItem,
 } from "./commerce/routes.js";
 import { createMcpExpressHandler } from "./mcp/index.js";
+import { globalErrorHandler } from "./errorHandler.js";
 import { handleGetProfile, handleUpdateProfile } from "./profile.js";
 import { handleSearch } from "./search.js";
 
@@ -56,6 +57,8 @@ app.get("/api/orders/:id", requireAuth, handleGetOrder);
 app.post("/api/orders/:id/cancel", requireAuth, handleCancelOrder);
 
 app.all("/mcp", requireAuth, createMcpExpressHandler());
+
+app.use(globalErrorHandler);
 
 app.listen(port, (error) => {
   if (error) {

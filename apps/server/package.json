@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "tsx --test src/search.test.ts src/auth.test.ts src/commerce.test.ts src/mcp.test.ts",
+    "test": "tsx --test src/search.test.ts src/auth.test.ts src/commerce.test.ts src/mcp.test.ts src/errorHandler.test.ts",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/seed.ts"
