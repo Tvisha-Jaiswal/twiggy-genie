@@ -4,7 +4,10 @@ export interface Coordinates {
 }
 
 const EARTH_RADIUS_KM = 6371;
-const MINUTES_PER_KM = 3;
+// Assumption: multiplies straight-line haversine distance to approximate road distance.
+export const ROAD_DISTANCE_FACTOR = 1.3;
+// Assumption: average delivery travel time per km of road distance.
+export const MINUTES_PER_KM = 3;
 
 function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
@@ -51,6 +54,6 @@ export function calculateEtaMinutes(
   from: Coordinates,
   to: Coordinates,
 ): number {
-  const distanceKm = haversineKm(from, to);
-  return Math.ceil(prepMinutes + distanceKm * MINUTES_PER_KM);
+  const roadDistanceKm = haversineKm(from, to) * ROAD_DISTANCE_FACTOR;
+  return Math.ceil(prepMinutes + roadDistanceKm * MINUTES_PER_KM);
 }

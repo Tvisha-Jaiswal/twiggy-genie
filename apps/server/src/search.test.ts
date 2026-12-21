@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { averageCoordinates, calculateEtaMinutes, haversineKm } from "./geo.js";
+import {
+  averageCoordinates,
+  calculateEtaMinutes,
+  haversineKm,
+  MINUTES_PER_KM,
+  ROAD_DISTANCE_FACTOR,
+} from "./geo.js";
 import { isWithinOpenHours } from "./hours.js";
 import {
   buildUnverifiedAllergenWarning,
@@ -182,19 +188,21 @@ describe("allergen rules", () => {
 });
 
 describe("ETA and coordinates", () => {
-  it("uses haversine distance and Math.ceil for ETA", () => {
+  it("uses haversine distance with road factor and Math.ceil for ETA", () => {
     const origin = { lat: 12.9716, lng: 77.5946 };
     const sameSpotEta = calculateEtaMinutes(15, origin, origin);
     assert.equal(sameSpotEta, 15);
 
-    const nearby = { lat: 12.9806, lng: 77.5946 }; // ~1.00 km north
+    const nearby = { lat: 12.9896, lng: 77.5946 }; // ~2.00 km north
     const km = haversineKm(origin, nearby);
-    assert.ok(km > 0.99 && km < 1.02);
+    assert.ok(km > 1.99 && km < 2.02);
 
-    // 15 + 3 * ~1.0008 = ~18.002 -> Math.ceil gives 19 (never promises faster)
+    // 15 + (2.0015 * 1.3) * 3 = ~22.81 -> Math.ceil gives 23 (without road factor it would be 22)
     const eta = calculateEtaMinutes(15, origin, nearby);
-    assert.equal(eta, Math.ceil(15 + km * 3));
-    assert.equal(eta, 19);
+    assert.equal(ROAD_DISTANCE_FACTOR, 1.3);
+    assert.equal(MINUTES_PER_KM, 3);
+    assert.equal(eta, Math.ceil(15 + km * ROAD_DISTANCE_FACTOR * MINUTES_PER_KM));
+    assert.equal(eta, 23);
   });
 
   it("uses the city average coordinates when lat/lng are omitted", () => {
