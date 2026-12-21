@@ -8,6 +8,18 @@ import {
   requireAuth,
   signupRateLimiter,
 } from "./auth.js";
+import {
+  handleAddCartItem,
+  handleCancelOrder,
+  handleGetCart,
+  handleGetMenu,
+  handleGetOrder,
+  handleListOrders,
+  handlePlaceOrder,
+  handlePreviewOrder,
+  handleRemoveCartItem,
+  handleUpdateCartItem,
+} from "./commerce/routes.js";
 import { handleGetProfile, handleUpdateProfile } from "./profile.js";
 import { handleSearch } from "./search.js";
 
@@ -30,6 +42,17 @@ app.get("/api/profile", requireAuth, handleGetProfile);
 app.put("/api/profile", requireAuth, handleUpdateProfile);
 
 app.get("/search", requireAuth, handleSearch);
+
+app.get("/api/restaurants/:id/menu", requireAuth, handleGetMenu);
+app.get("/api/cart", requireAuth, handleGetCart);
+app.post("/api/cart/items", requireAuth, handleAddCartItem);
+app.patch("/api/cart/items/:dishId", requireAuth, handleUpdateCartItem);
+app.delete("/api/cart/items/:dishId", requireAuth, handleRemoveCartItem);
+app.post("/api/orders/preview", requireAuth, handlePreviewOrder);
+app.post("/api/orders/place", requireAuth, handlePlaceOrder);
+app.get("/api/orders", requireAuth, handleListOrders);
+app.get("/api/orders/:id", requireAuth, handleGetOrder);
+app.post("/api/orders/:id/cancel", requireAuth, handleCancelOrder);
 
 app.listen(port, (error) => {
   if (error) {

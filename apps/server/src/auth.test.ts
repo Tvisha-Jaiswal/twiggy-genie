@@ -51,6 +51,7 @@ function makeMockResponse() {
 const sampleDbUser = {
   id: "user_1",
   email: "alice@example.com",
+  is_test_user: false,
   city: "Bengaluru",
   address: "MG Road",
   lat: 12.9716,
@@ -156,6 +157,20 @@ describe("validation schemas", () => {
       updateProfileSchema.safeParse({ lat: null, lng: null }).success,
       true,
     );
+
+    const signupWithTestFlag = signupSchema.parse({
+      email: "real@example.com",
+      password: "password123",
+      city: "Bengaluru",
+      is_test_user: true,
+    });
+    assert.equal("is_test_user" in signupWithTestFlag, false);
+
+    const profileWithTestFlag = updateProfileSchema.parse({
+      city: "Mumbai",
+      is_test_user: true,
+    });
+    assert.equal("is_test_user" in profileWithTestFlag, false);
   });
 });
 

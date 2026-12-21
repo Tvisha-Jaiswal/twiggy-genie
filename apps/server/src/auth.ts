@@ -13,6 +13,7 @@ export const TOKEN_TTL_MS = TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
 export interface PublicUser {
   id: string;
   email: string;
+  is_test_user: boolean;
   city: string;
   address: string | null;
   lat: number | null;
@@ -27,6 +28,7 @@ export interface PublicUser {
 export const publicUserSelect = {
   id: true,
   email: true,
+  is_test_user: true,
   city: true,
   address: true,
   lat: true,
@@ -45,6 +47,7 @@ export interface AuthenticatedRequest extends Request {
 export function toPublicUser(row: {
   id: string;
   email: string;
+  is_test_user: boolean;
   city: string;
   address: string | null;
   lat: number | null;
@@ -62,6 +65,7 @@ export function toPublicUser(row: {
   return {
     id: row.id,
     email: row.email,
+    is_test_user: row.is_test_user,
     city: row.city,
     address: row.address,
     lat: row.lat,
@@ -269,6 +273,7 @@ export async function handleSignup(req: Request, res: Response): Promise<void> {
       data: {
         email,
         password_hash: passwordHash,
+        is_test_user: false,
         city: data.city,
         address: data.address ?? null,
         lat: data.lat ?? null,
@@ -350,6 +355,7 @@ export async function handleEvalToken(req: Request, res: Response): Promise<void
     data: {
       email,
       password_hash: passwordHash,
+      is_test_user: true,
       city: data.city,
       diet: data.diet,
       allergens: data.allergens,

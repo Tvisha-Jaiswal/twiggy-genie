@@ -20,12 +20,13 @@ model Restaurant {
   is_open     Boolean
   price_band  Int
   dishes      Dish[]
+  orders      Order[]
 }
 
 model Dish {
-  id            String     @id
+  id            String      @id
   restaurant_id String
-  restaurant    Restaurant @relation(fields: [restaurant_id], references: [id])
+  restaurant    Restaurant  @relation(fields: [restaurant_id], references: [id])
   name          String
   veg_type      String
   jain_friendly Boolean
@@ -34,24 +35,30 @@ model Dish {
   price         Int
   prep_minutes  Int
   rating        Float
+  cart_items    CartItem[]
+  order_items   OrderItem[]
 
   @@index([restaurant_id])
 }
 
 model User {
-  id            String   @id @default(cuid())
-  email         String   @unique
+  id            String              @id @default(cuid())
+  email         String              @unique
   password_hash String
+  is_test_user  Boolean             @default(false)
   city          String
   address       String?
   lat           Float?
   lng           Float?
-  diet          String   @default("nonveg")
-  allergens     String[] @default([])
+  diet          String              @default("nonveg")
+  allergens     String[]            @default([])
   budget        Int?
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  created_at    DateTime            @default(now())
+  updated_at    DateTime            @updatedAt
   tokens        Token[]
+  cart_items    CartItem[]
+  confirmations OrderConfirmation[]
+  orders        Order[]
 }
 
 model Token {
@@ -64,4 +71,70 @@ model Token {
 
   @@index([user_id])
   @@index([expires_at])
+}
+
+model CartItem {
+  id         String   @id @default(cuid())
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  dish_id    String
+  dish       Dish     @relation(fields: [dish_id], references: [id])
+  quantity   Int
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([user_id, dish_id])
+  @@index([user_id])
+}
+
+model OrderConfirmation {
+  id                   String    @id @default(cuid())
+  token_hash           String    @unique
+  user_id              String
+  user                 User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  snapshot_hash        String
+  total                Int
+  unverified_allergens String[]  @default([])
+  expires_at           DateTime
+  used_at              DateTime?
+  created_at           DateTime  @default(now())
+
+  @@index([user_id])
+  @@index([expires_at])
+}
+
+model Order {
+  id                     String      @id @default(cuid())
+  user_id                String
+  user                   User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  restaurant_id          String
+  restaurant             Restaurant  @relation(fields: [restaurant_id], references: [id])
+  delivery_address       String
+  delivery_lat           Float?
+  delivery_lng           Float?
+  total                  Int
+  eta_minutes            Int
+  unverified_allergens   String[]    @default([])
+  allergens_acknowledged Boolean     @default(false)
+  high_value_confirmed   Boolean     @default(false)
+  placed_at              DateTime    @default(now())
+  cancelled_at           DateTime?
+  items                  OrderItem[]
+
+  @@index([user_id])
+  @@index([restaurant_id])
+}
+
+model OrderItem {
+  id         String @id @default(cuid())
+  order_id   String
+  order      Order  @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  dish_id    String
+  dish       Dish   @relation(fields: [dish_id], references: [id])
+  name       String
+  unit_price Int
+  quantity   Int
+  line_total Int
+
+  @@index([order_id])
 }
