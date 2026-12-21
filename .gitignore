@@ -4,4 +4,5 @@ node_modules/
 !.env.example
 .agents/mcp_config.json
 apps/server/src/generated/prisma/
+apps/server/dist/
 
