@@ -20,6 +20,7 @@ import {
   handleRemoveCartItem,
   handleUpdateCartItem,
 } from "./commerce/routes.js";
+import { createMcpExpressHandler } from "./mcp/index.js";
 import { handleGetProfile, handleUpdateProfile } from "./profile.js";
 import { handleSearch } from "./search.js";
 
@@ -53,6 +54,8 @@ app.post("/api/orders/place", requireAuth, handlePlaceOrder);
 app.get("/api/orders", requireAuth, handleListOrders);
 app.get("/api/orders/:id", requireAuth, handleGetOrder);
 app.post("/api/orders/:id/cancel", requireAuth, handleCancelOrder);
+
+app.all("/mcp", requireAuth, createMcpExpressHandler());
 
 app.listen(port, (error) => {
   if (error) {

@@ -292,26 +292,18 @@ export function buildSearchResponse(
   };
 }
 
-export async function handleSearch(
-  req: AuthenticatedRequest,
-  res: Response,
-): Promise<void> {
-  if (!req.user) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
+export interface SearchOptions {
+  now?: () => Date;
+}
 
-  const parsed = searchQuerySchema.safeParse(req.query);
-  if (!parsed.success) {
-    res.status(400).json({
-      error: "Invalid search query",
-      details: parsed.error.issues,
-    });
-    return;
-  }
-
-  const params = resolveEffectiveSearchParams(req.user, parsed.data);
+export async function searchDishes(
+  user: Pick<PublicUser, "city" | "lat" | "lng" | "diet" | "allergens" | "budget">,
+  query: SearchQuery,
+  options: SearchOptions = {},
+) {
+  const params = resolveEffectiveSearchParams(user, query);
   const classifiedAllergens = classifyAllergens(params.allergens);
+  const now = (options.now ?? (() => new Date()))();
 
   const [cityRestaurants, dishes] = await Promise.all([
     prisma.restaurant.findMany({
@@ -379,6 +371,27 @@ export async function handleSearch(
     }),
   ]);
 
-  const response = buildSearchResponse(dishes, cityRestaurants, params, new Date());
+  return buildSearchResponse(dishes, cityRestaurants, params, now);
+}
+
+export async function handleSearch(
+  req: AuthenticatedRequest,
+  res: Response,
+): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const parsed = searchQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: "Invalid search query",
+      details: parsed.error.issues,
+    });
+    return;
+  }
+
+  const response = await searchDishes(req.user, parsed.data);
   res.json(response);
 }
