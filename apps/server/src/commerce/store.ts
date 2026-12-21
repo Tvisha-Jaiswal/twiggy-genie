@@ -36,6 +36,7 @@ const dishSelect = {
 
 const orderSelect = {
   id: true,
+  checkout_id: true,
   user_id: true,
   restaurant_id: true,
   delivery_address: true,
@@ -65,6 +66,7 @@ const orderSelect = {
 
 function mapOrderRow(row: {
   id: string;
+  checkout_id: string | null;
   user_id: string;
   restaurant_id: string;
   delivery_address: string;
@@ -88,6 +90,7 @@ function mapOrderRow(row: {
 }): CommerceOrderRecord {
   return {
     id: row.id,
+    checkout_id: row.checkout_id,
     user_id: row.user_id,
     restaurant_id: row.restaurant_id,
     restaurant_name: row.restaurant.name,
@@ -224,6 +227,7 @@ function buildStore(client: Prisma.TransactionClient | typeof prisma): CommerceS
     async createOrder(data) {
       const row = await client.order.create({
         data: {
+          checkout_id: data.checkout_id,
           user_id: data.user_id,
           restaurant_id: data.restaurant_id,
           delivery_address: data.delivery_address,
@@ -245,11 +249,19 @@ function buildStore(client: Prisma.TransactionClient | typeof prisma): CommerceS
       return mapOrderRow(row);
     },
 
+    async createOrders(dataList) {
+      const created: CommerceOrderRecord[] = [];
+      for (const data of dataList) {
+        created.push(await store.createOrder(data));
+      }
+      return created;
+    },
+
     async listOrders(userId) {
       const rows = await client.order.findMany({
         where: { user_id: userId },
         select: orderSelect,
-        orderBy: { placed_at: "desc" },
+        orderBy: [{ placed_at: "desc" }, { restaurant_id: "asc" }],
       });
       return rows.map(mapOrderRow);
     },

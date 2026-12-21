@@ -12,9 +12,10 @@ import {
   addCartItem,
   cancelOrder,
   getCart,
+  getLatestCheckoutOrders,
   getMenu,
   getOrder,
-  listOrders,
+  MAX_CART_RESTAURANTS,
   MAX_QUANTITY,
   placeOrder,
   previewOrder,
@@ -120,31 +121,36 @@ const getMenuOutputSchema = z.object({
 });
 
 const cartOutputSchema = z.object({
-  restaurant: z
-    .object({
-      id: z.string(),
-      name: z.string(),
-      city: z.string(),
-      cuisine: z.string(),
-      open_hours: z.string(),
-      is_open: z.boolean(),
-    })
-    .nullable(),
-  items: z.array(
+  restaurant_count: z.number().int().min(0),
+  restaurants: z.array(
     z.object({
-      dish_id: z.string(),
-      name: z.string(),
-      veg_type: z.string(),
-      jain_friendly: z.boolean(),
-      spice_level: z.number(),
-      allergens: z.array(z.string()),
-      unit_price: z.number(),
-      quantity: z.number().int(),
-      line_total: z.number(),
-      prep_minutes: z.number(),
+      restaurant: z.object({
+        id: z.string(),
+        name: z.string(),
+        city: z.string(),
+        cuisine: z.string(),
+        open_hours: z.string(),
+        is_open: z.boolean(),
+      }),
+      items: z.array(
+        z.object({
+          dish_id: z.string(),
+          name: z.string(),
+          veg_type: z.string(),
+          jain_friendly: z.boolean(),
+          spice_level: z.number(),
+          allergens: z.array(z.string()),
+          unit_price: z.number(),
+          quantity: z.number().int(),
+          line_total: z.number(),
+          prep_minutes: z.number(),
+        }),
+      ),
+      subtotal: z.number(),
     }),
   ),
   subtotal: z.number(),
+  grand_total: z.number(),
   total: z.number(),
 });
 
@@ -167,28 +173,35 @@ const addToCartInputSchema = z.object({
     ),
 });
 
+const orderItemSchema = z.object({
+  dish_id: z.string(),
+  name: z.string(),
+  unit_price: z.number(),
+  quantity: z.number().int(),
+  line_total: z.number(),
+});
+
 const previewOrderOutputSchema = z.object({
   confirmation_id: z.string(),
   expires_at: z.string(),
-  restaurant: z.object({
-    id: z.string(),
-    name: z.string(),
-    city: z.string(),
-    cuisine: z.string(),
-    open_hours: z.string(),
-  }),
-  items: z.array(
+  restaurant_count: z.number().int().min(1),
+  restaurants: z.array(
     z.object({
-      dish_id: z.string(),
-      name: z.string(),
-      unit_price: z.number(),
-      quantity: z.number().int(),
-      line_total: z.number(),
+      restaurant: z.object({
+        id: z.string(),
+        name: z.string(),
+        city: z.string(),
+        cuisine: z.string(),
+        open_hours: z.string(),
+      }),
+      items: z.array(orderItemSchema),
+      subtotal: z.number(),
+      eta_minutes: z.number(),
     }),
   ),
   subtotal: z.number(),
+  grand_total: z.number(),
   total: z.number(),
-  eta_minutes: z.number(),
   delivery_address: z.string(),
   delivery_lat: z.number().nullable(),
   delivery_lng: z.number().nullable(),
@@ -211,7 +224,9 @@ const placeOrderInputSchema = z.object({
   confirm_high_value: z
     .boolean()
     .optional()
-    .describe("Required (true) only for orders above 2000. Ask the user for confirmation before setting this flag."),
+    .describe(
+      "Required (true) only when the grand total is above 2000. Ask the user for confirmation before setting this flag.",
+    ),
   acknowledge_unverified_allergens: z
     .boolean()
     .optional()
@@ -222,6 +237,7 @@ const placeOrderInputSchema = z.object({
 
 const orderOutputSchema = z.object({
   order_id: z.string(),
+  checkout_id: z.string().nullable(),
   restaurant_id: z.string(),
   restaurant_name: z.string(),
   status: ORDER_STATUS_SCHEMA,
@@ -236,15 +252,18 @@ const orderOutputSchema = z.object({
   high_value_confirmed: z.boolean(),
   placed_at: z.string(),
   cancelled_at: z.string().nullable(),
-  items: z.array(
-    z.object({
-      dish_id: z.string(),
-      name: z.string(),
-      unit_price: z.number(),
-      quantity: z.number().int(),
-      line_total: z.number(),
-    }),
-  ),
+  items: z.array(orderItemSchema),
+});
+
+const placeOrderOutputSchema = z.object({
+  checkout_id: z.string(),
+  grand_total: z.number(),
+  orders: z.array(orderOutputSchema),
+});
+
+const trackOrderOutputSchema = z.object({
+  checkout_id: z.string().nullable(),
+  orders: z.array(orderOutputSchema),
 });
 
 const optionalOrderIdInputSchema = z.object({
@@ -253,7 +272,9 @@ const optionalOrderIdInputSchema = z.object({
     .trim()
     .min(1)
     .optional()
-    .describe("Optional order ID. If omitted, uses your latest order."),
+    .describe(
+      "Optional order ID. On track_order, omitting it returns all orders from the latest checkout. On cancel_order, omitting it works only if the latest checkout has one order; otherwise you will be asked which order_id to cancel.",
+    ),
 });
 
 function serializeDates<T extends { expires_at?: Date; placed_at?: Date; cancelled_at?: Date | null }>(
@@ -274,19 +295,21 @@ function serializeDates<T extends { expires_at?: Date; placed_at?: Date; cancell
 function getNextStepForError(code: string): string {
   switch (code) {
     case "HIGH_VALUE_CONFIRMATION_REQUIRED":
-      return "Ask the user to explicitly confirm the high-value order total (above 2000) before calling place_order again with confirm_high_value: true.";
+      return "Ask the user to explicitly confirm the high-value grand total (above 2000) before calling place_order again with confirm_high_value: true.";
     case "ALLERGEN_ACKNOWLEDGEMENT_REQUIRED":
       return "Ask the user to explicitly acknowledge that the data cannot confirm the dishes are free of the unverified allergens before calling place_order again with acknowledge_unverified_allergens: true, or remove items from the cart.";
     case "ADDRESS_REQUIRED":
       return "Ask the user to add a delivery address via PUT /api/profile, then retry preview_order.";
-    case "DIFFERENT_RESTAURANT":
-      return "Remove existing items from the cart using add_to_cart with mode \"set\" and quantity 0 before adding from another restaurant.";
+    case "TOO_MANY_RESTAURANTS":
+      return `Remove all items from one existing restaurant using add_to_cart with mode "set" and quantity 0 before adding from another restaurant (max ${MAX_CART_RESTAURANTS}).`;
+    case "ORDER_SELECTION_REQUIRED":
+      return "Ask the user which order_id to cancel from the listed orders, then call cancel_order with that order_id.";
     case "CONFIRMATION_EXPIRED":
     case "CONFIRMATION_MISMATCH":
     case "INVALID_CONFIRMATION":
       return "Call preview_order to get a fresh confirmation_id, then retry place_order.";
     case "CONFIRMATION_ALREADY_USED":
-      return "Call track_order to check the existing order, or call preview_order to start a new order.";
+      return "Call track_order to check the existing orders, or call preview_order to start a new order.";
     case "CANNOT_CANCEL":
       return "Orders can only be cancelled before PREPARING. Call track_order to check the current status.";
     case "RESTAURANT_CLOSED":
@@ -298,7 +321,7 @@ function getNextStepForError(code: string): string {
     case "ORDER_NOT_FOUND":
       return "Verify the order_id or place an order first.";
     case "INVALID_QUANTITY":
-      return "Provide a whole-number quantity from 1 to 50 for mode \"add\", or 0 to 50 for mode \"set\" (0 removes the item).";
+      return 'Provide a whole-number quantity from 1 to 50 for mode "add", or 0 to 50 for mode "set" (0 removes the item).';
     default:
       return "Check the input and try again.";
   }
@@ -330,6 +353,7 @@ function toToolError(error: unknown) {
               code: error.code,
               message,
               next_step: nextStep,
+              ...(error.details !== undefined ? { details: error.details } : {}),
             },
           }),
         },
@@ -362,27 +386,6 @@ export interface McpDependencies {
   ) => ReturnType<typeof searchDishes>;
   searchOptions?: SearchOptions;
   commerceOptions?: CommerceOptions;
-}
-
-async function resolveTargetOrderId(
-  user: PublicUser,
-  orderId: string | undefined,
-  commerceOptions?: CommerceOptions,
-): Promise<string> {
-  if (orderId) {
-    return orderId;
-  }
-
-  const { orders } = await listOrders(user, commerceOptions);
-  if (orders.length === 0) {
-    throw new CommerceError(
-      404,
-      "ORDER_NOT_FOUND",
-      "You do not have any orders yet.",
-    );
-  }
-
-  return orders[0].order_id;
 }
 
 export function createTwiggyMcpServer(
@@ -450,8 +453,7 @@ export function createTwiggyMcpServer(
   server.registerTool(
     "add_to_cart",
     {
-      description:
-        'Add, change, or remove a dish in your cart. mode "add" (default) adds quantity (1-50) to any existing amount. mode "set" changes the item quantity (1-50), and mode "set" with quantity 0 removes the item from the cart. Carts hold one restaurant at a time, and diet, allergen, and open-hours rules are checked.',
+      description: `Add, change, or remove a dish in your cart. mode "add" (default) adds quantity (1-50) to any existing amount. mode "set" changes the item quantity (1-50), and mode "set" with quantity 0 removes the item from the cart. Carts can hold dishes from up to ${MAX_CART_RESTAURANTS} restaurants, and diet, allergen, and open-hours rules are checked.`,
       inputSchema: addToCartInputSchema,
       outputSchema: cartOutputSchema,
     },
@@ -480,7 +482,7 @@ export function createTwiggyMcpServer(
   server.registerTool(
     "view_cart",
     {
-      description: "View your current cart items, restaurant, subtotal, and server-calculated total.",
+      description: `View your current cart grouped by restaurant (up to ${MAX_CART_RESTAURANTS} restaurants), with per-restaurant subtotals and the server-calculated grand total.`,
       inputSchema: z.object({}),
       outputSchema: cartOutputSchema,
     },
@@ -498,7 +500,7 @@ export function createTwiggyMcpServer(
     "preview_order",
     {
       description:
-        "Preview your order using server-calculated prices and your profile delivery address (test users without an address receive a test-only city-centre default). Returns a single-use confirmation_id valid for 5 minutes, plus any budget, high-value (>2000), or unverified-allergen warnings.",
+        "Preview your whole cart with server-calculated prices, each restaurant's items, subtotal, and separate ETA, the grand total, and your profile delivery address (test users without an address receive a test-only city-centre default). Returns one single-use confirmation_id valid for 5 minutes, plus budget, high-value (>2000 grand total), and unverified-allergen warnings.",
       inputSchema: z.object({}),
       outputSchema: previewOrderOutputSchema,
     },
@@ -516,9 +518,9 @@ export function createTwiggyMcpServer(
     "place_order",
     {
       description:
-        "Place an order using the confirmation_id from preview_order. If the total is above 2000 or unverified allergens are present, ask the user before setting confirm_high_value or acknowledge_unverified_allergens to true.",
+        "Place orders for your whole cart using the confirmation_id from preview_order, creating one order per restaurant atomically (all or nothing). If the grand total is above 2000 or unverified allergens are present, ask the user before setting confirm_high_value or acknowledge_unverified_allergens to true.",
       inputSchema: placeOrderInputSchema,
-      outputSchema: orderOutputSchema,
+      outputSchema: placeOrderOutputSchema,
     },
     async ({ confirmation_id, confirm_high_value, acknowledge_unverified_allergens }) => {
       try {
@@ -531,7 +533,11 @@ export function createTwiggyMcpServer(
           },
           commerceOptions,
         );
-        return toToolSuccess(serializeDates(result));
+        return toToolSuccess({
+          checkout_id: result.checkout_id,
+          grand_total: result.grand_total,
+          orders: result.orders.map(serializeDates),
+        });
       } catch (error) {
         return toToolError(error);
       }
@@ -542,19 +548,25 @@ export function createTwiggyMcpServer(
     "track_order",
     {
       description:
-        "Track an order's current time-based status (PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, or CANCELLED). If order_id is omitted, returns your latest order.",
+        "Track order status (PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, or CANCELLED). If order_id is omitted, returns all orders from your latest checkout (or the latest legacy order if it has no checkout_id).",
       inputSchema: optionalOrderIdInputSchema,
-      outputSchema: orderOutputSchema,
+      outputSchema: trackOrderOutputSchema,
     },
     async ({ order_id }) => {
       try {
-        const targetOrderId = await resolveTargetOrderId(
-          user,
-          order_id,
-          commerceOptions,
-        );
-        const result = await getOrder(user, targetOrderId, commerceOptions);
-        return toToolSuccess(serializeDates(result));
+        if (order_id) {
+          const order = await getOrder(user, order_id, commerceOptions);
+          return toToolSuccess({
+            checkout_id: order.checkout_id,
+            orders: [serializeDates(order)],
+          });
+        }
+
+        const latest = await getLatestCheckoutOrders(user, commerceOptions);
+        return toToolSuccess({
+          checkout_id: latest.checkout_id,
+          orders: latest.orders.map(serializeDates),
+        });
       } catch (error) {
         return toToolError(error);
       }
@@ -565,17 +577,40 @@ export function createTwiggyMcpServer(
     "cancel_order",
     {
       description:
-        "Cancel an order before it reaches PREPARING status. If order_id is omitted, cancels your latest order.",
+        "Cancel one order before it reaches PREPARING status. If order_id is omitted and the latest checkout has multiple orders, returns an error listing them and asking which order_id to cancel.",
       inputSchema: optionalOrderIdInputSchema,
       outputSchema: orderOutputSchema,
     },
     async ({ order_id }) => {
       try {
-        const targetOrderId = await resolveTargetOrderId(
-          user,
-          order_id,
-          commerceOptions,
-        );
+        let targetOrderId = order_id;
+        if (!targetOrderId) {
+          const latest = await getLatestCheckoutOrders(user, commerceOptions);
+          if (latest.orders.length > 1) {
+            const summary = latest.orders
+              .map(
+                (o) =>
+                  `${o.order_id} (${o.restaurant_name}, total ${o.total}, status ${o.status})`,
+              )
+              .join("; ");
+            throw new CommerceError(
+              409,
+              "ORDER_SELECTION_REQUIRED",
+              `Your latest checkout has ${latest.orders.length} orders: ${summary}. Please ask the user which order_id to cancel.`,
+              {
+                orders: latest.orders.map((o) => ({
+                  order_id: o.order_id,
+                  restaurant_id: o.restaurant_id,
+                  restaurant_name: o.restaurant_name,
+                  total: o.total,
+                  status: o.status,
+                })),
+              },
+            );
+          }
+          targetOrderId = latest.orders[0].order_id;
+        }
+
         const result = await cancelOrder(user, targetOrderId, commerceOptions);
         return toToolSuccess(serializeDates(result));
       } catch (error) {

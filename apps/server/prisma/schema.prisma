@@ -105,6 +105,7 @@ model OrderConfirmation {
 
 model Order {
   id                     String      @id @default(cuid())
+  checkout_id            String?
   user_id                String
   user                   User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
   restaurant_id          String
@@ -122,6 +123,7 @@ model Order {
   items                  OrderItem[]
 
   @@index([user_id])
+  @@index([user_id, checkout_id])
   @@index([restaurant_id])
 }
 

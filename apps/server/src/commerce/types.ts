@@ -52,6 +52,7 @@ export interface CommerceOrderItemRecord {
 
 export interface CommerceOrderRecord {
   id: string;
+  checkout_id: string | null;
   user_id: string;
   restaurant_id: string;
   restaurant_name: string;
@@ -65,6 +66,22 @@ export interface CommerceOrderRecord {
   high_value_confirmed: boolean;
   placed_at: Date;
   cancelled_at: Date | null;
+  items: CommerceOrderItemRecord[];
+}
+
+export interface CreateOrderInput {
+  checkout_id: string | null;
+  user_id: string;
+  restaurant_id: string;
+  delivery_address: string;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
+  total: number;
+  eta_minutes: number;
+  unverified_allergens: string[];
+  allergens_acknowledged: boolean;
+  high_value_confirmed: boolean;
+  placed_at: Date;
   items: CommerceOrderItemRecord[];
 }
 
@@ -88,20 +105,8 @@ export interface CommerceStore {
   }): Promise<void>;
   findConfirmationByHash(tokenHash: string): Promise<CommerceConfirmationRecord | null>;
   consumeConfirmation(tokenHash: string, userId: string, now: Date): Promise<boolean>;
-  createOrder(data: {
-    user_id: string;
-    restaurant_id: string;
-    delivery_address: string;
-    delivery_lat: number | null;
-    delivery_lng: number | null;
-    total: number;
-    eta_minutes: number;
-    unverified_allergens: string[];
-    allergens_acknowledged: boolean;
-    high_value_confirmed: boolean;
-    placed_at: Date;
-    items: CommerceOrderItemRecord[];
-  }): Promise<CommerceOrderRecord>;
+  createOrder(data: CreateOrderInput): Promise<CommerceOrderRecord>;
+  createOrders(data: CreateOrderInput[]): Promise<CommerceOrderRecord[]>;
   listOrders(userId: string): Promise<CommerceOrderRecord[]>;
   getOrderById(userId: string, orderId: string): Promise<CommerceOrderRecord | null>;
   markOrderCancelled(userId: string, orderId: string, cancelledAt: Date): Promise<CommerceOrderRecord>;

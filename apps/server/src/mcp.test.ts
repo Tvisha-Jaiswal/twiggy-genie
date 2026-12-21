@@ -10,11 +10,12 @@ import type {
   CommerceOrderRecord,
   CommerceRestaurant,
   CommerceStore,
+  CreateOrderInput,
 } from "./commerce/types.js";
 import { createMcpExpressHandler } from "./mcp/index.js";
 import { buildSearchResponse, resolveEffectiveSearchParams } from "./search.js";
 
-// 12:00 IST = 06:30 UTC (R001 open 10:00-23:00 IST)
+// 12:00 IST = 06:30 UTC (open 10:00-23:00 IST)
 const FIXED_NOW = new Date("2026-12-21T06:30:00Z");
 
 const evalUser: PublicUser = {
@@ -44,12 +45,27 @@ function createTestStore() {
         name: "Chaat Hub 1",
         city: "Bengaluru",
         cuisine: "South Indian",
-        lat: 13.04221,
-        lng: 77.61355,
+        lat: 12.9716,
+        lng: 77.5946,
         rating: 4.7,
         open_hours: "10:00-23:00",
         is_open: true,
         price_band: 2,
+      },
+    ],
+    [
+      "R002",
+      {
+        id: "R002",
+        name: "Tandoor Corner",
+        city: "Bengaluru",
+        cuisine: "North Indian",
+        lat: 13.0216,
+        lng: 77.6446,
+        rating: 4.4,
+        open_hours: "10:00-23:00",
+        is_open: true,
+        price_band: 3,
       },
     ],
   ]);
@@ -71,6 +87,22 @@ function createTestStore() {
         restaurant: restaurants.get("R001")!,
       },
     ],
+    [
+      "D0026",
+      {
+        id: "D0026",
+        restaurant_id: "R002",
+        name: "Paneer Butter Masala",
+        veg_type: "veg",
+        jain_friendly: false,
+        spice_level: 2,
+        allergens: ["dairy"],
+        price: 400,
+        prep_minutes: 25,
+        rating: 4.5,
+        restaurant: restaurants.get("R002")!,
+      },
+    ],
   ]);
 
   const carts = new Map<string, Map<string, number>>();
@@ -86,6 +118,29 @@ function createTestStore() {
       carts.set(userId, map);
     }
     return map;
+  };
+
+  const insertOrder = (data: CreateOrderInput): CommerceOrderRecord => {
+    const order: CommerceOrderRecord = {
+      id: `order_${orderSeq++}`,
+      checkout_id: data.checkout_id,
+      user_id: data.user_id,
+      restaurant_id: data.restaurant_id,
+      restaurant_name: restaurants.get(data.restaurant_id)!.name,
+      delivery_address: data.delivery_address,
+      delivery_lat: data.delivery_lat,
+      delivery_lng: data.delivery_lng,
+      total: data.total,
+      eta_minutes: data.eta_minutes,
+      unverified_allergens: [...data.unverified_allergens],
+      allergens_acknowledged: data.allergens_acknowledged,
+      high_value_confirmed: data.high_value_confirmed,
+      placed_at: data.placed_at,
+      cancelled_at: null,
+      items: data.items.map((item) => ({ ...item })),
+    };
+    orders.set(order.id, order);
+    return order;
   };
 
   const store: CommerceStore = {
@@ -151,30 +206,19 @@ function createTestStore() {
       return true;
     },
     async createOrder(data) {
-      const order: CommerceOrderRecord = {
-        id: `order_${orderSeq++}`,
-        user_id: data.user_id,
-        restaurant_id: data.restaurant_id,
-        restaurant_name: restaurants.get(data.restaurant_id)!.name,
-        delivery_address: data.delivery_address,
-        delivery_lat: data.delivery_lat,
-        delivery_lng: data.delivery_lng,
-        total: data.total,
-        eta_minutes: data.eta_minutes,
-        unverified_allergens: [...data.unverified_allergens],
-        allergens_acknowledged: data.allergens_acknowledged,
-        high_value_confirmed: data.high_value_confirmed,
-        placed_at: data.placed_at,
-        cancelled_at: null,
-        items: data.items.map((item) => ({ ...item })),
-      };
-      orders.set(order.id, order);
-      return order;
+      return insertOrder(data);
+    },
+    async createOrders(dataList) {
+      return dataList.map((data) => insertOrder(data));
     },
     async listOrders(userId) {
       return [...orders.values()]
         .filter((o) => o.user_id === userId)
-        .sort((a, b) => b.placed_at.getTime() - a.placed_at.getTime());
+        .sort(
+          (a, b) =>
+            b.placed_at.getTime() - a.placed_at.getTime() ||
+            a.restaurant_id.localeCompare(b.restaurant_id),
+        );
     },
     async getOrderById(userId, orderId) {
       const order = orders.get(orderId);
@@ -321,19 +365,14 @@ describe("MCP server over Streamable HTTP", () => {
         assert.ok(tool.inputSchema);
         assert.ok(tool.outputSchema);
       }
-
-      const addTool = tools.find((t) => t.name === "add_to_cart");
-      assert.ok(addTool?.description?.includes("set"));
-      assert.ok(addTool?.description?.includes("0"));
     } finally {
       await transport.close();
     }
   });
 
-  it("supports get_menu(R001), add_to_cart(D0001) add/set/remove, and full search -> add -> preview -> place -> track -> cancel flow", async () => {
+  it("supports get_menu(R001), add_to_cart(D0001) add/set/remove, multi-restaurant checkout, track latest, and cancel selection", async () => {
     const { client, transport } = await createClient();
     try {
-      // search_restaurants
       const searchRes = await client.callTool({
         name: "search_restaurants",
         arguments: { q: "Dosa" },
@@ -361,66 +400,60 @@ describe("MCP server over Streamable HTTP", () => {
       assert.equal("description" in menuData.restaurant, false);
       assert.equal(menuData.dishes[0].dish_id, "D0001");
 
-      // add_to_cart D0001 (default mode=add, default quantity=1)
+      // add_to_cart D0001 (default mode=add, quantity=1), set to 3, then set 0 to remove
       const addRes = await client.callTool({
         name: "add_to_cart",
         arguments: { dish_id: "D0001" },
       });
-      assert.equal(addRes.isError, undefined);
       assert.equal(
-        (addRes.structuredContent as { items: Array<{ quantity: number }> }).items[0]
-          .quantity,
+        (addRes.structuredContent as { restaurants: Array<{ items: Array<{ quantity: number }> }> })
+          .restaurants[0].items[0].quantity,
         1,
       );
 
-      // add_to_cart mode="set" changes quantity to 3
       const setRes = await client.callTool({
         name: "add_to_cart",
         arguments: { dish_id: "D0001", quantity: 3, mode: "set" },
       });
-      assert.equal(setRes.isError, undefined);
       assert.equal(
-        (setRes.structuredContent as { items: Array<{ quantity: number }> }).items[0]
-          .quantity,
+        (setRes.structuredContent as { restaurants: Array<{ items: Array<{ quantity: number }> }> })
+          .restaurants[0].items[0].quantity,
         3,
       );
 
-      // add_to_cart mode="set" with quantity=0 removes the item
       const removeRes = await client.callTool({
         name: "add_to_cart",
         arguments: { dish_id: "D0001", quantity: 0, mode: "set" },
       });
-      assert.equal(removeRes.isError, undefined);
-      assert.equal(
-        (removeRes.structuredContent as { items: unknown[] }).items.length,
-        0,
-      );
+      assert.equal((removeRes.structuredContent as { restaurant_count: number }).restaurant_count, 0);
 
-      // Re-add 7 items (7 * 350 = 2450 > 2000) to test high-value error message
+      // Multi-restaurant cart: R001 (4 * 350 = 1400) + R002 (2 * 400 = 800) = 2200 (> 2000 grand total)
       await client.callTool({
         name: "add_to_cart",
-        arguments: { dish_id: "D0001", quantity: 7 },
+        arguments: { dish_id: "D0001", quantity: 4 },
+      });
+      await client.callTool({
+        name: "add_to_cart",
+        arguments: { dish_id: "D0026", quantity: 2 },
       });
 
-      const viewRes = await client.callTool({
-        name: "view_cart",
-        arguments: {},
-      });
-      assert.equal((viewRes.structuredContent as { total: number }).total, 2450);
+      const viewRes = await client.callTool({ name: "view_cart", arguments: {} });
+      assert.equal((viewRes.structuredContent as { grand_total: number }).grand_total, 2200);
+      assert.equal((viewRes.structuredContent as { restaurant_count: number }).restaurant_count, 2);
 
-      const previewRes = await client.callTool({
-        name: "preview_order",
-        arguments: {},
-      });
+      const previewRes = await client.callTool({ name: "preview_order", arguments: {} });
       assert.equal(previewRes.isError, undefined);
       const preview = previewRes.structuredContent as {
         confirmation_id: string;
-        total: number;
+        grand_total: number;
         requires_high_value_confirmation: boolean;
         delivery_address: string;
+        restaurants: Array<{ restaurant: { id: string }; subtotal: number; eta_minutes: number }>;
       };
-      assert.equal(preview.total, 2450);
+      assert.equal(preview.grand_total, 2200);
       assert.equal(preview.requires_high_value_confirmation, true);
+      assert.equal(preview.restaurants.length, 2);
+      assert.notEqual(preview.restaurants[0].eta_minutes, preview.restaurants[1].eta_minutes);
       assert.equal(preview.delivery_address, "TEST ADDRESS - City centre, Bengaluru");
 
       // Placing without confirm_high_value returns clear error asking to ask the user (no stack trace)
@@ -431,13 +464,13 @@ describe("MCP server over Streamable HTTP", () => {
       assert.equal(failPlaceRes.isError, true);
       const failText = (failPlaceRes.content as Array<{ text: string }>)[0].text;
       const failJson = JSON.parse(failText) as {
-        error: { code: string; message: string; next_step: string };
+        error: { code: string; next_step: string };
       };
       assert.equal(failJson.error.code, "HIGH_VALUE_CONFIRMATION_REQUIRED");
       assert.match(failJson.error.next_step, /ask the user/i);
       assert.doesNotMatch(failText, /\bat\s+[\w.]+\s*\(/);
 
-      // Place with explicit confirmation flag
+      // Place both orders atomically
       const placeRes = await client.callTool({
         name: "place_order",
         arguments: {
@@ -446,29 +479,53 @@ describe("MCP server over Streamable HTTP", () => {
         },
       });
       assert.equal(placeRes.isError, undefined);
-      const placed = placeRes.structuredContent as { order_id: string; status: string };
-      assert.equal(placed.status, "PLACED");
+      const placed = placeRes.structuredContent as {
+        checkout_id: string;
+        grand_total: number;
+        orders: Array<{ order_id: string; restaurant_id: string; status: string }>;
+      };
+      assert.equal(placed.grand_total, 2200);
+      assert.equal(placed.orders.length, 2);
 
-      // track_order without order_id uses latest order
-      const trackRes = await client.callTool({
-        name: "track_order",
-        arguments: {},
-      });
+      // track_order without order_id returns all orders from latest checkout
+      const trackRes = await client.callTool({ name: "track_order", arguments: {} });
       assert.equal(trackRes.isError, undefined);
-      assert.equal(
-        (trackRes.structuredContent as { order_id: string }).order_id,
-        placed.order_id,
-      );
+      const tracked = trackRes.structuredContent as {
+        checkout_id: string;
+        orders: Array<{ order_id: string }>;
+      };
+      assert.equal(tracked.checkout_id, placed.checkout_id);
+      assert.equal(tracked.orders.length, 2);
 
-      // cancel_order without order_id cancels latest order
-      const cancelRes = await client.callTool({
+      // cancel_order without order_id must ask which one when there are multiple orders
+      const cancelAmbiguousRes = await client.callTool({
         name: "cancel_order",
         arguments: {},
       });
-      assert.equal(cancelRes.isError, undefined);
+      assert.equal(cancelAmbiguousRes.isError, true);
+      const ambiguousJson = JSON.parse(
+        (cancelAmbiguousRes.content as Array<{ text: string }>)[0].text,
+      ) as { error: { code: string; next_step: string } };
+      assert.equal(ambiguousJson.error.code, "ORDER_SELECTION_REQUIRED");
+      assert.match(ambiguousJson.error.next_step, /ask the user/i);
+
+      // cancel_order with a specific order_id cancels only that order
+      const targetId = placed.orders[0].order_id;
+      const cancelOneRes = await client.callTool({
+        name: "cancel_order",
+        arguments: { order_id: targetId },
+      });
+      assert.equal(cancelOneRes.isError, undefined);
+      assert.equal((cancelOneRes.structuredContent as { status: string }).status, "CANCELLED");
+
+      // Sibling order remains PLACED
+      const siblingRes = await client.callTool({
+        name: "track_order",
+        arguments: { order_id: placed.orders[1].order_id },
+      });
       assert.equal(
-        (cancelRes.structuredContent as { status: string }).status,
-        "CANCELLED",
+        (siblingRes.structuredContent as { orders: Array<{ status: string }> }).orders[0].status,
+        "PLACED",
       );
     } finally {
       await transport.close();

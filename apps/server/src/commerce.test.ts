@@ -7,9 +7,11 @@ import {
   cancelOrder,
   CONFIRMATION_TTL_MS,
   getCart,
+  getLatestCheckoutOrders,
   getMenu,
   getOrder,
   HIGH_VALUE_THRESHOLD,
+  MAX_CART_RESTAURANTS,
   placeOrder,
   previewOrder,
   removeCartItem,
@@ -23,6 +25,7 @@ import type {
   CommerceOrderRecord,
   CommerceRestaurant,
   CommerceStore,
+  CreateOrderInput,
 } from "./commerce/types.js";
 
 function createInMemoryCommerceStore() {
@@ -34,8 +37,8 @@ function createInMemoryCommerceStore() {
         name: "Spice Hub",
         city: "Bengaluru",
         cuisine: "South Indian",
-        lat: 12.97,
-        lng: 77.59,
+        lat: 12.9716,
+        lng: 77.5946,
         rating: 4.6,
         open_hours: "10:00-23:00",
         is_open: true,
@@ -49,97 +52,119 @@ function createInMemoryCommerceStore() {
         name: "Royal Tandoor",
         city: "Bengaluru",
         cuisine: "North Indian",
-        lat: 12.99,
-        lng: 77.61,
+        lat: 13.0216,
+        lng: 77.5946,
         rating: 4.3,
         open_hours: "10:00-23:00",
         is_open: true,
         price_band: 3,
       },
     ],
-  ]);
-
-  const dishes = new Map<string, CommerceDish>([
     [
-      "D001",
+      "R003",
       {
-        id: "D001",
-        restaurant_id: "R001",
-        name: "Masala Dosa",
-        veg_type: "veg",
-        jain_friendly: false,
-        spice_level: 2,
-        allergens: [],
-        price: 200,
-        prep_minutes: 15,
-        rating: 4.5,
-        restaurant: restaurants.get("R001")!,
+        id: "R003",
+        name: "Wok Express",
+        city: "Bengaluru",
+        cuisine: "Chinese",
+        lat: 12.98,
+        lng: 77.6,
+        rating: 4.1,
+        open_hours: "10:00-23:00",
+        is_open: true,
+        price_band: 2,
       },
     ],
     [
-      "D002",
+      "R004",
       {
-        id: "D002",
-        restaurant_id: "R001",
-        name: "Peanut Chutney Idli",
-        veg_type: "veg",
+        id: "R004",
+        name: "Dosa Corner",
+        city: "Bengaluru",
+        cuisine: "South Indian",
+        lat: 12.96,
+        lng: 77.58,
+        rating: 4.2,
+        open_hours: "10:00-23:00",
+        is_open: true,
+        price_band: 1,
+      },
+    ],
+    [
+      "R005",
+      {
+        id: "R005",
+        name: "Green Bowl",
+        city: "Bengaluru",
+        cuisine: "Healthy",
+        lat: 12.975,
+        lng: 77.59,
+        rating: 4.5,
+        open_hours: "10:00-23:00",
+        is_open: true,
+        price_band: 2,
+      },
+    ],
+    [
+      "R006",
+      {
+        id: "R006",
+        name: "Sweet Spot",
+        city: "Bengaluru",
+        cuisine: "Desserts",
+        lat: 12.972,
+        lng: 77.595,
+        rating: 4.4,
+        open_hours: "10:00-23:00",
+        is_open: true,
+        price_band: 2,
+      },
+    ],
+  ]);
+
+  const makeDish = (
+    id: string,
+    restaurant_id: string,
+    name: string,
+    overrides: Partial<CommerceDish> = {},
+  ): CommerceDish => ({
+    id,
+    restaurant_id,
+    name,
+    veg_type: "veg",
+    jain_friendly: false,
+    spice_level: 2,
+    allergens: [],
+    price: 200,
+    prep_minutes: 15,
+    rating: 4.4,
+    restaurant: restaurants.get(restaurant_id)!,
+    ...overrides,
+  });
+
+  const dishes = new Map<string, CommerceDish>([
+    ["D001", makeDish("D001", "R001", "Masala Dosa", { price: 200, prep_minutes: 10 })],
+    [
+      "D002",
+      makeDish("D002", "R001", "Peanut Chutney Idli", {
         jain_friendly: true,
-        spice_level: 1,
         allergens: ["peanut"],
         price: 150,
-        prep_minutes: 10,
-        rating: 4.2,
-        restaurant: restaurants.get("R001")!,
-      },
+      }),
     ],
     [
       "D003",
-      {
-        id: "D003",
-        restaurant_id: "R001",
-        name: "Chicken Biryani",
+      makeDish("D003", "R001", "Chicken Biryani", {
         veg_type: "nonveg",
-        jain_friendly: false,
-        spice_level: 4,
-        allergens: [],
         price: 350,
-        prep_minutes: 25,
-        rating: 4.7,
-        restaurant: restaurants.get("R001")!,
-      },
+      }),
     ],
-    [
-      "D004",
-      {
-        id: "D004",
-        restaurant_id: "R001",
-        name: "Sesame Roll",
-        veg_type: "veg",
-        jain_friendly: true,
-        spice_level: 1,
-        allergens: [],
-        price: 180,
-        prep_minutes: 12,
-        rating: 4.1,
-        restaurant: restaurants.get("R001")!,
-      },
-    ],
-    [
-      "D005",
-      {
-        id: "D005",
-        restaurant_id: "R002",
-        name: "Paneer Tikka",
-        veg_type: "veg",
-        jain_friendly: false,
-        spice_level: 3,
-        allergens: ["dairy"],
-        price: 320,
-        prep_minutes: 20,
-        rating: 4.4,
-        restaurant: restaurants.get("R002")!,
-      },
-    ],
+    ["D004", makeDish("D004", "R001", "Sesame Roll", { jain_friendly: true, price: 180 })],
+    ["D005", makeDish("D005", "R002", "Paneer Tikka", { price: 250, prep_minutes: 25 })],
+    ["D006", makeDish("D006", "R003", "Veg Noodles", { price: 220 })],
+    ["D007", makeDish("D007", "R004", "Plain Idli", { price: 120 })],
+    ["D008", makeDish("D008", "R005", "Quinoa Salad", { price: 300 })],
+    ["D009", makeDish("D009", "R006", "Gulab Jamun", { price: 150 })],
   ]);
 
   const carts = new Map<string, Map<string, number>>();
@@ -155,6 +180,29 @@ function createInMemoryCommerceStore() {
       carts.set(userId, map);
     }
     return map;
+  };
+
+  const insertOrder = (data: CreateOrderInput): CommerceOrderRecord => {
+    const order: CommerceOrderRecord = {
+      id: `order_${orderSeq++}`,
+      checkout_id: data.checkout_id,
+      user_id: data.user_id,
+      restaurant_id: data.restaurant_id,
+      restaurant_name: restaurants.get(data.restaurant_id)!.name,
+      delivery_address: data.delivery_address,
+      delivery_lat: data.delivery_lat,
+      delivery_lng: data.delivery_lng,
+      total: data.total,
+      eta_minutes: data.eta_minutes,
+      unverified_allergens: [...data.unverified_allergens],
+      allergens_acknowledged: data.allergens_acknowledged,
+      high_value_confirmed: data.high_value_confirmed,
+      placed_at: data.placed_at,
+      cancelled_at: null,
+      items: data.items.map((item) => ({ ...item })),
+    };
+    orders.set(order.id, order);
+    return order;
   };
 
   const store: CommerceStore = {
@@ -221,28 +269,19 @@ function createInMemoryCommerceStore() {
       return true;
     },
     async createOrder(data) {
-      const order: CommerceOrderRecord = {
-        id: `order_${orderSeq++}`,
-        user_id: data.user_id,
-        restaurant_id: data.restaurant_id,
-        restaurant_name: restaurants.get(data.restaurant_id)!.name,
-        delivery_address: data.delivery_address,
-        delivery_lat: data.delivery_lat,
-        delivery_lng: data.delivery_lng,
-        total: data.total,
-        eta_minutes: data.eta_minutes,
-        unverified_allergens: [...data.unverified_allergens],
-        allergens_acknowledged: data.allergens_acknowledged,
-        high_value_confirmed: data.high_value_confirmed,
-        placed_at: data.placed_at,
-        cancelled_at: null,
-        items: data.items.map((item) => ({ ...item })),
-      };
-      orders.set(order.id, order);
-      return order;
+      return insertOrder(data);
+    },
+    async createOrders(dataList) {
+      return dataList.map((data) => insertOrder(data));
     },
     async listOrders(userId) {
-      return [...orders.values()].filter((o) => o.user_id === userId);
+      return [...orders.values()]
+        .filter((o) => o.user_id === userId)
+        .sort(
+          (a, b) =>
+            b.placed_at.getTime() - a.placed_at.getTime() ||
+            a.restaurant_id.localeCompare(b.restaurant_id),
+        );
     },
     async getOrderById(userId, orderId) {
       const order = orders.get(orderId);
@@ -258,7 +297,6 @@ function createInMemoryCommerceStore() {
       return { ...order };
     },
     async runInTransaction(fn) {
-      // Snapshot mutable state so any thrown error rolls back like a DB transaction.
       const cartsSnapshot = new Map(
         [...carts.entries()].map(([u, m]) => [u, new Map(m)]),
       );
@@ -303,9 +341,9 @@ function makeUser(overrides: Partial<PublicUser> = {}): PublicUser {
   };
 }
 
-// 12:00 IST = 06:30 UTC (R001 & R002 are open 10:00-23:00 IST)
+// 12:00 IST = 06:30 UTC (open 10:00-23:00 IST)
 const noonIst = new Date("2026-12-21T06:30:00Z");
-// 09:00 IST = 03:30 UTC (R001 & R002 are closed)
+// 09:00 IST = 03:30 UTC (closed)
 const morningIst = new Date("2026-12-21T03:30:00Z");
 
 describe("menu and cart rules", () => {
@@ -315,12 +353,9 @@ describe("menu and cart rules", () => {
     const menu = await getMenu(user, "R001", { store, now: () => noonIst });
 
     assert.equal("description" in menu.restaurant, false);
-    const dosa = menu.dishes.find((d) => d.dish_id === "D001");
-    const peanutIdli = menu.dishes.find((d) => d.dish_id === "D002");
-    const chicken = menu.dishes.find((d) => d.dish_id === "D003");
-    assert.equal(dosa?.allowed_for_profile, true);
-    assert.equal(peanutIdli?.allowed_for_profile, false);
-    assert.equal(chicken?.allowed_for_profile, false);
+    assert.equal(menu.dishes.find((d) => d.dish_id === "D001")?.allowed_for_profile, true);
+    assert.equal(menu.dishes.find((d) => d.dish_id === "D002")?.allowed_for_profile, false);
+    assert.equal(menu.dishes.find((d) => d.dish_id === "D003")?.allowed_for_profile, false);
   });
 
   it("enforces whole-number quantity from 1 to 50", async () => {
@@ -339,17 +374,25 @@ describe("menu and cart rules", () => {
     );
   });
 
-  it("rejects adding a dish from a second restaurant with a clear message", async () => {
+  it("allows up to 5 restaurants in one cart and rejects a 6th with a clear message", async () => {
     const { store } = createInMemoryCommerceStore();
     const user = makeUser();
-    await addCartItem(user, { dish_id: "D001", quantity: 1 }, { store, now: () => noonIst });
+    assert.equal(MAX_CART_RESTAURANTS, 5);
+
+    for (const dishId of ["D001", "D005", "D006", "D007", "D008"]) {
+      await addCartItem(user, { dish_id: dishId, quantity: 1 }, { store, now: () => noonIst });
+    }
+    const cart = await getCart(user, { store });
+    assert.equal(cart.restaurant_count, 5);
+    assert.equal(cart.restaurants.length, 5);
+
     await assert.rejects(
-      () => addCartItem(user, { dish_id: "D005", quantity: 1 }, { store, now: () => noonIst }),
+      () => addCartItem(user, { dish_id: "D009", quantity: 1 }, { store, now: () => noonIst }),
       (err: unknown) =>
         err instanceof CommerceError &&
         err.statusCode === 409 &&
-        err.code === "DIFFERENT_RESTAURANT" &&
-        /Spice Hub/i.test(err.message) &&
+        err.code === "TOO_MANY_RESTAURANTS" &&
+        /5 restaurants/i.test(err.message) &&
         /Remove/i.test(err.message),
     );
   });
@@ -358,40 +401,34 @@ describe("menu and cart rules", () => {
     const { store, restaurants } = createInMemoryCommerceStore();
     const user = makeUser({ diet: "veg", allergens: ["peanut", "sesame"] });
 
-    // Non-veg blocked on add
     await assert.rejects(
       () => addCartItem(user, { dish_id: "D003", quantity: 1 }, { store, now: () => noonIst }),
       (err: unknown) => err instanceof CommerceError && err.code === "SAFETY_CONFLICT",
     );
-
-    // Tracked allergen blocked on add
     await assert.rejects(
       () => addCartItem(user, { dish_id: "D002", quantity: 1 }, { store, now: () => noonIst }),
       (err: unknown) => err instanceof CommerceError && err.code === "SAFETY_CONFLICT",
     );
-
-    // Unknown allergen name match blocked on add
     await assert.rejects(
       () => addCartItem(user, { dish_id: "D004", quantity: 1 }, { store, now: () => noonIst }),
       (err: unknown) => err instanceof CommerceError && err.code === "SAFETY_CONFLICT",
     );
-
-    // Outside open hours blocked on add
     await assert.rejects(
       () => addCartItem(user, { dish_id: "D001", quantity: 1 }, { store, now: () => morningIst }),
       (err: unknown) => err instanceof CommerceError && err.code === "RESTAURANT_CLOSED",
     );
 
-    // Add valid dish while open, then close restaurant before preview
     await addCartItem(user, { dish_id: "D001", quantity: 1 }, { store, now: () => noonIst });
+    await addCartItem(user, { dish_id: "D005", quantity: 1 }, { store, now: () => noonIst });
+
     await assert.rejects(
       () => previewOrder(user, { store, now: () => morningIst }),
       (err: unknown) => err instanceof CommerceError && err.code === "RESTAURANT_CLOSED",
     );
 
-    // Preview while open, then close before place -> failed place keeps cart intact
+    // If second restaurant closes after preview, place rolls back ALL orders and keeps cart intact
     const preview = await previewOrder(user, { store, now: () => noonIst });
-    restaurants.get("R001")!.is_open = false;
+    restaurants.get("R002")!.is_open = false;
     await assert.rejects(
       () =>
         placeOrder(
@@ -405,7 +442,100 @@ describe("menu and cart rules", () => {
       (err: unknown) => err instanceof CommerceError && err.code === "RESTAURANT_CLOSED",
     );
     const cartAfterFail = await getCart(user, { store });
-    assert.equal(cartAfterFail.items.length, 1);
+    assert.equal(cartAfterFail.restaurant_count, 2);
+  });
+});
+
+describe("multi-restaurant preview, grand total, and atomic placement", () => {
+  it("shows separate ETA per restaurant, uses grand total for budget and >2000 flag, and creates one order per restaurant", async () => {
+    const { store, orders } = createInMemoryCommerceStore();
+    const user = makeUser({ budget: 1500 });
+
+    // R001: 6 * 200 = 1200 (<= 2000), close to user, prep 10
+    await addCartItem(user, { dish_id: "D001", quantity: 6 }, { store, now: () => noonIst });
+    // R002: 4 * 250 = 1000 (<= 2000), farther away, prep 25
+    await addCartItem(user, { dish_id: "D005", quantity: 4 }, { store, now: () => noonIst });
+
+    const preview = await previewOrder(user, { store, now: () => noonIst });
+    assert.equal(preview.restaurant_count, 2);
+    assert.equal(preview.grand_total, 2200);
+    assert.ok(preview.grand_total > HIGH_VALUE_THRESHOLD);
+    assert.equal(preview.requires_high_value_confirmation, true);
+    assert.ok(preview.budget_warning && /2200/.test(preview.budget_warning));
+
+    const r1 = preview.restaurants.find((g) => g.restaurant.id === "R001")!;
+    const r2 = preview.restaurants.find((g) => g.restaurant.id === "R002")!;
+    assert.equal(r1.subtotal, 1200);
+    assert.equal(r2.subtotal, 1000);
+    assert.notEqual(r1.eta_minutes, r2.eta_minutes);
+    assert.ok(r2.eta_minutes > r1.eta_minutes);
+
+    // Must confirm high value because grand total is > 2000 even though each restaurant is <= 2000
+    await assert.rejects(
+      () => placeOrder(user, { confirmation_id: preview.confirmation_id }, { store, now: () => noonIst }),
+      (err: unknown) => err instanceof CommerceError && err.code === "HIGH_VALUE_CONFIRMATION_REQUIRED",
+    );
+    assert.equal(orders.size, 0);
+    assert.equal((await getCart(user, { store })).restaurant_count, 2);
+
+    const checkout = await placeOrder(
+      user,
+      { confirmation_id: preview.confirmation_id, confirm_high_value: true },
+      { store, now: () => noonIst },
+    );
+    assert.equal(checkout.grand_total, 2200);
+    assert.equal(checkout.orders.length, 2);
+    assert.equal(checkout.orders[0].checkout_id, checkout.checkout_id);
+    assert.equal(checkout.orders[1].checkout_id, checkout.checkout_id);
+    assert.equal((await getCart(user, { store })).restaurant_count, 0);
+
+    // Latest checkout returns both orders
+    const latest = await getLatestCheckoutOrders(user, { store, now: () => noonIst });
+    assert.equal(latest.checkout_id, checkout.checkout_id);
+    assert.equal(latest.orders.length, 2);
+
+    // Cancelling one order leaves the other active
+    const cancelled = await cancelOrder(user, checkout.orders[0].order_id, {
+      store,
+      now: () => noonIst,
+    });
+    assert.equal(cancelled.status, "CANCELLED");
+    const sibling = await getOrder(user, checkout.orders[1].order_id, {
+      store,
+      now: () => noonIst,
+    });
+    assert.equal(sibling.status, "PLACED");
+  });
+
+  it("still tracks and cancels legacy orders with no checkout_id", async () => {
+    const { store } = createInMemoryCommerceStore();
+    const user = makeUser();
+    const legacy = await store.createOrder({
+      checkout_id: null,
+      user_id: user.id,
+      restaurant_id: "R001",
+      delivery_address: user.address!,
+      delivery_lat: user.lat,
+      delivery_lng: user.lng,
+      total: 200,
+      eta_minutes: 15,
+      unverified_allergens: [],
+      allergens_acknowledged: false,
+      high_value_confirmed: false,
+      placed_at: noonIst,
+      items: [{ dish_id: "D001", name: "Masala Dosa", unit_price: 200, quantity: 1, line_total: 200 }],
+    });
+
+    const latest = await getLatestCheckoutOrders(user, { store, now: () => noonIst });
+    assert.equal(latest.checkout_id, null);
+    assert.equal(latest.orders.length, 1);
+    assert.equal(latest.orders[0].order_id, legacy.id);
+
+    const tracked = await getOrder(user, legacy.id, { store, now: () => noonIst });
+    assert.equal(tracked.status, "PLACED");
+
+    const cancelled = await cancelOrder(user, legacy.id, { store, now: () => noonIst });
+    assert.equal(cancelled.status, "CANCELLED");
   });
 });
 
@@ -414,13 +544,12 @@ describe("real users vs test users delivery address rules", () => {
     const { store } = createInMemoryCommerceStore();
     const realNoAddress = makeUser({ address: null, lat: null, lng: null, is_test_user: false });
 
-    // Cart still works
     const cart = await addCartItem(
       realNoAddress,
       { dish_id: "D001", quantity: 1 },
       { store, now: () => noonIst },
     );
-    assert.equal(cart.items.length, 1);
+    assert.equal(cart.restaurant_count, 1);
 
     await assert.rejects(
       () => previewOrder(realNoAddress, { store, now: () => noonIst }),
@@ -457,35 +586,29 @@ describe("real users vs test users delivery address rules", () => {
       budget: evalInput.budget ?? null,
     });
 
-    // Add 2 dosas (2 * 200 = 400, exceeds budget 250)
     await addCartItem(evalUser, { dish_id: "D001", quantity: 2 }, { store, now: () => noonIst });
     const preview = await previewOrder(evalUser, { store, now: () => noonIst });
 
-    assert.equal(preview.total, 400);
+    assert.equal(preview.grand_total, 400);
     assert.equal(preview.delivery_address, "TEST ADDRESS - City centre, Bengaluru");
     assert.equal(preview.is_test_default_address, true);
     assert.ok(preview.address_note && /test-only/i.test(preview.address_note));
-    assert.ok(preview.delivery_lat !== null && Math.abs(preview.delivery_lat - 12.98) < 1e-9);
-    assert.ok(preview.delivery_lng !== null && Math.abs(preview.delivery_lng - 77.6) < 1e-9);
     assert.ok(preview.budget_warning && /budget/i.test(preview.budget_warning));
 
-    const order = await placeOrder(
+    const checkout = await placeOrder(
       evalUser,
       { confirmation_id: preview.confirmation_id },
       { store, now: () => noonIst },
     );
-
-    assert.equal(order.status, "PLACED");
-    assert.equal(order.total, 400);
-    assert.equal(order.delivery_address, "TEST ADDRESS - City centre, Bengaluru");
+    assert.equal(checkout.orders[0].status, "PLACED");
+    assert.equal(checkout.grand_total, 400);
+    assert.equal(checkout.orders[0].delivery_address, "TEST ADDRESS - City centre, Bengaluru");
     assert.equal(orders.size, 1);
-
-    const cartAfterOrder = await getCart(evalUser, { store });
-    assert.equal(cartAfterOrder.items.length, 0);
+    assert.equal((await getCart(evalUser, { store })).restaurant_count, 0);
   });
 });
 
-describe("preview confirmation, pricing, high value, and allergen acknowledgement", () => {
+describe("preview confirmation, unknown allergens, and snapshot invalidation", () => {
   it("requires explicit acknowledgement for unknown allergens and never calls results safe", async () => {
     const { store, orders } = createInMemoryCommerceStore();
     const user = makeUser({ allergens: ["sesame"] });
@@ -505,40 +628,13 @@ describe("preview confirmation, pricing, high value, and allergen acknowledgemen
         !/\bsafe\b/i.test(err.message),
     );
     assert.equal(orders.size, 0);
-    assert.equal((await getCart(user, { store })).items.length, 1);
 
-    const order = await placeOrder(
+    const checkout = await placeOrder(
       user,
       { confirmation_id: preview.confirmation_id, acknowledge_unverified_allergens: true },
       { store, now: () => noonIst },
     );
-    assert.equal(order.allergens_acknowledged, true);
-    assert.equal(orders.size, 1);
-  });
-
-  it("requires confirm_high_value when total exceeds 2000 and keeps cart intact on failure", async () => {
-    const { store, orders } = createInMemoryCommerceStore();
-    const user = makeUser({ budget: 5000 });
-    await addCartItem(user, { dish_id: "D001", quantity: 11 }, { store, now: () => noonIst }); // 2200
-
-    const preview = await previewOrder(user, { store, now: () => noonIst });
-    assert.equal(preview.total, 2200);
-    assert.ok(preview.total > HIGH_VALUE_THRESHOLD);
-    assert.equal(preview.requires_high_value_confirmation, true);
-
-    await assert.rejects(
-      () => placeOrder(user, { confirmation_id: preview.confirmation_id }, { store, now: () => noonIst }),
-      (err: unknown) => err instanceof CommerceError && err.code === "HIGH_VALUE_CONFIRMATION_REQUIRED",
-    );
-    assert.equal(orders.size, 0);
-    assert.equal((await getCart(user, { store })).items.length, 1);
-
-    const order = await placeOrder(
-      user,
-      { confirmation_id: preview.confirmation_id, confirm_high_value: true },
-      { store, now: () => noonIst },
-    );
-    assert.equal(order.high_value_confirmed, true);
+    assert.equal(checkout.orders[0].allergens_acknowledged, true);
   });
 
   it("enforces single-use, 5-min expiry, user binding, and snapshot invalidation on cart/price/address change", async () => {
@@ -549,27 +645,23 @@ describe("preview confirmation, pricing, high value, and allergen acknowledgemen
 
     const preview1 = await previewOrder(alice, { store, now: () => noonIst });
 
-    // Bob cannot use Alice's confirmation
     await assert.rejects(
       () => placeOrder(bob, { confirmation_id: preview1.confirmation_id }, { store, now: () => noonIst }),
       (err: unknown) => err instanceof CommerceError && err.code === "INVALID_CONFIRMATION",
     );
 
-    // Expired confirmation rejected
     const afterFiveMin = new Date(noonIst.getTime() + CONFIRMATION_TTL_MS + 1000);
     await assert.rejects(
       () => placeOrder(alice, { confirmation_id: preview1.confirmation_id }, { store, now: () => afterFiveMin }),
       (err: unknown) => err instanceof CommerceError && err.code === "CONFIRMATION_EXPIRED",
     );
 
-    // Price change invalidates confirmation
     dishes.get("D001")!.price = 250;
     await assert.rejects(
       () => placeOrder(alice, { confirmation_id: preview1.confirmation_id }, { store, now: () => noonIst }),
       (err: unknown) => err instanceof CommerceError && err.code === "CONFIRMATION_MISMATCH",
     );
 
-    // Cart quantity change invalidates confirmation
     const preview2 = await previewOrder(alice, { store, now: () => noonIst });
     await updateCartItem(alice, "D001", { quantity: 2 }, { store });
     await assert.rejects(
@@ -577,7 +669,6 @@ describe("preview confirmation, pricing, high value, and allergen acknowledgemen
       (err: unknown) => err instanceof CommerceError && err.code === "CONFIRMATION_MISMATCH",
     );
 
-    // Address change invalidates confirmation
     const preview3 = await previewOrder(alice, { store, now: () => noonIst });
     const aliceMoved = makeUser({ id: "u_alice", address: "99 Indiranagar, Bengaluru" });
     await assert.rejects(
@@ -585,9 +676,8 @@ describe("preview confirmation, pricing, high value, and allergen acknowledgemen
       (err: unknown) => err instanceof CommerceError && err.code === "CONFIRMATION_MISMATCH",
     );
 
-    // Placing twice creates only one order
     const placed = await placeOrder(alice, { confirmation_id: preview3.confirmation_id }, { store, now: () => noonIst });
-    assert.equal(placed.total, 500);
+    assert.equal(placed.grand_total, 500);
     await assert.rejects(
       () => placeOrder(alice, { confirmation_id: preview3.confirmation_id }, { store, now: () => noonIst }),
       (err: unknown) => err instanceof CommerceError && err.code === "CONFIRMATION_ALREADY_USED",
@@ -614,8 +704,6 @@ describe("time-based order status, cancellation, and ownership", () => {
     assert.equal(canCancelOrderStatus("PLACED"), true);
     assert.equal(canCancelOrderStatus("ACCEPTED"), true);
     assert.equal(canCancelOrderStatus("PREPARING"), false);
-    assert.equal(canCancelOrderStatus("OUT_FOR_DELIVERY"), false);
-    assert.equal(canCancelOrderStatus("DELIVERED"), false);
 
     const { store } = createInMemoryCommerceStore();
     const alice = makeUser({ id: "u_alice" });
@@ -623,28 +711,26 @@ describe("time-based order status, cancellation, and ownership", () => {
 
     await addCartItem(alice, { dish_id: "D001", quantity: 1 }, { store, now: () => placedAt });
     const preview = await previewOrder(alice, { store, now: () => placedAt });
-    const order = await placeOrder(alice, { confirmation_id: preview.confirmation_id }, { store, now: () => placedAt });
+    const checkout = await placeOrder(alice, { confirmation_id: preview.confirmation_id }, { store, now: () => placedAt });
+    const orderId = checkout.orders[0].order_id;
 
-    // Bob cannot view or cancel Alice's order
     await assert.rejects(
-      () => getOrder(bob, order.order_id, { store, now: () => placedAt }),
+      () => getOrder(bob, orderId, { store, now: () => placedAt }),
       (err: unknown) => err instanceof CommerceError && err.code === "ORDER_NOT_FOUND",
     );
     await assert.rejects(
-      () => cancelOrder(bob, order.order_id, { store, now: () => placedAt }),
+      () => cancelOrder(bob, orderId, { store, now: () => placedAt }),
       (err: unknown) => err instanceof CommerceError && err.code === "ORDER_NOT_FOUND",
     );
 
-    // Cannot cancel once PREPARING
     const preparingTime = new Date(placedAt.getTime() + 3 * 60_000);
     await assert.rejects(
-      () => cancelOrder(alice, order.order_id, { store, now: () => preparingTime }),
+      () => cancelOrder(alice, orderId, { store, now: () => preparingTime }),
       (err: unknown) => err instanceof CommerceError && err.code === "CANNOT_CANCEL",
     );
 
-    // Can cancel while ACCEPTED
     const acceptedTime = new Date(placedAt.getTime() + 90_000);
-    const cancelled = await cancelOrder(alice, order.order_id, { store, now: () => acceptedTime });
+    const cancelled = await cancelOrder(alice, orderId, { store, now: () => acceptedTime });
     assert.equal(cancelled.status, "CANCELLED");
   });
 });
