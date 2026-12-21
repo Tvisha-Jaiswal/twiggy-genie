@@ -11,6 +11,41 @@ export const TRACKED_ALLERGENS = [
 export type TrackedAllergen = (typeof TRACKED_ALLERGENS)[number];
 export type Diet = "veg" | "jain" | "eggetarian" | "nonveg";
 
+const DIET_STRICTNESS: Record<Diet, number> = {
+  nonveg: 0,
+  eggetarian: 1,
+  veg: 2,
+  jain: 3,
+};
+
+export function isDiet(value: string): value is Diet {
+  return value === "veg" || value === "jain" || value === "eggetarian" || value === "nonveg";
+}
+
+export function stricterDiet(profileDiet: Diet, requestDiet?: Diet): Diet {
+  if (!requestDiet) {
+    return profileDiet;
+  }
+
+  return DIET_STRICTNESS[requestDiet] > DIET_STRICTNESS[profileDiet]
+    ? requestDiet
+    : profileDiet;
+}
+
+export function mergeAllergens(
+  profileAllergens: readonly string[],
+  requestAllergens: readonly string[] = [],
+): string[] {
+  const merged = new Set<string>();
+  for (const item of [...profileAllergens, ...requestAllergens]) {
+    const normalized = normalizeAllergenTerm(item);
+    if (normalized) {
+      merged.add(normalized);
+    }
+  }
+  return [...merged];
+}
+
 export interface DishSafetyFields {
   name: string;
   veg_type: string;

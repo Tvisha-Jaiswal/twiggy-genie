@@ -15,7 +15,12 @@ import {
   isDishAllowed,
   matchesDiet,
 } from "./safety/index.js";
-import { buildSearchResponse, searchQuerySchema, type SearchDishRow } from "./search.js";
+import {
+  buildSearchResponse,
+  resolveEffectiveSearchParams,
+  searchQuerySchema,
+  type SearchDishRow,
+} from "./search.js";
 
 const sampleDishes = {
   vegJain: {
@@ -42,6 +47,15 @@ const sampleDishes = {
     jain_friendly: false,
     allergens: [],
   },
+};
+
+const defaultProfile = {
+  city: "Bengaluru",
+  lat: null,
+  lng: null,
+  diet: "nonveg" as const,
+  allergens: [],
+  budget: null,
 };
 
 function makeDishRow(overrides: Partial<SearchDishRow> = {}): SearchDishRow {
@@ -111,14 +125,36 @@ describe("diet rules", () => {
 
 describe("allergen rules", () => {
   it("excludes tracked allergens", () => {
-    const blocked = classifyAllergens(["peanut", "dairy", "gluten", "soy", "egg", "shellfish", "tree_nut"]);
+    const blocked = classifyAllergens([
+      "peanut",
+      "dairy",
+      "gluten",
+      "soy",
+      "egg",
+      "shellfish",
+      "tree_nut",
+    ]);
     assert.deepEqual(blocked.unverified, []);
-    assert.equal(hasBlockedAllergen({ name: "Peanut Chutney", allergens: ["peanut"] }, blocked), true);
-    assert.equal(hasBlockedAllergen({ name: "Paneer Tikka", allergens: ["dairy"] }, blocked), true);
-    assert.equal(hasBlockedAllergen({ name: "Plain Rice", allergens: [] }, blocked), false);
+    assert.equal(
+      hasBlockedAllergen({ name: "Peanut Chutney", allergens: ["peanut"] }, blocked),
+      true,
+    );
+    assert.equal(
+      hasBlockedAllergen({ name: "Paneer Tikka", allergens: ["dairy"] }, blocked),
+      true,
+    );
+    assert.equal(
+      hasBlockedAllergen({ name: "Plain Rice", allergens: [] }, blocked),
+      false,
+    );
     assert.equal(
       isDishAllowed(
-        { name: "Butter Naan", veg_type: "veg", jain_friendly: false, allergens: ["dairy", "gluten"] },
+        {
+          name: "Butter Naan",
+          veg_type: "veg",
+          jain_friendly: false,
+          allergens: ["dairy", "gluten"],
+        },
         { diet: "veg", allergens: ["dairy"] },
       ),
       false,
@@ -149,7 +185,6 @@ describe("allergen rules", () => {
 
   it("handles unknown allergens without rejecting, excluding matching dish names and warning without claiming safe", () => {
     const parsed = searchQuerySchema.safeParse({
-      city: "Bengaluru",
       allergens: "sesame, peanuts, mustard",
     });
     assert.equal(parsed.success, true);
@@ -161,12 +196,13 @@ describe("allergen rules", () => {
       makeDishRow({ id: "D004", name: "Plain Idli", allergens: [] }),
     ];
 
+    const params = resolveEffectiveSearchParams(defaultProfile, parsed.data);
     // 12:00 IST = 06:30 UTC
     const noonIst = new Date("2026-12-21T06:30:00Z");
     const response = buildSearchResponse(
       dishes,
       [{ lat: 12.9716, lng: 77.5946 }],
-      parsed.data,
+      params,
       noonIst,
     );
 
@@ -205,7 +241,7 @@ describe("ETA and coordinates", () => {
     assert.equal(eta, 23);
   });
 
-  it("uses the city average coordinates when lat/lng are omitted", () => {
+  it("uses the city average coordinates when profile lat/lng are null", () => {
     const r1 = { lat: 12.9, lng: 77.5 };
     const r2 = { lat: 13.1, lng: 77.7 };
     const avg = averageCoordinates([r1, r2]);
@@ -214,15 +250,46 @@ describe("ETA and coordinates", () => {
     assert.ok(Math.abs(avg.lng - 77.6) < 1e-9);
 
     const dishes = [
-      makeDishRow({ id: "D010", prep_minutes: 10, restaurant: { id: "R1", name: "A", city: "Bengaluru", cuisine: "South Indian", lat: 12.9, lng: 77.5, rating: 4, open_hours: "10:00-23:00", is_open: true, price_band: 2 } }),
-      makeDishRow({ id: "D011", prep_minutes: 10, restaurant: { id: "R2", name: "B", city: "Bengaluru", cuisine: "South Indian", lat: 13.1, lng: 77.7, rating: 4, open_hours: "10:00-23:00", is_open: true, price_band: 2 } }),
+      makeDishRow({
+        id: "D010",
+        prep_minutes: 10,
+        restaurant: {
+          id: "R1",
+          name: "A",
+          city: "Bengaluru",
+          cuisine: "South Indian",
+          lat: 12.9,
+          lng: 77.5,
+          rating: 4,
+          open_hours: "10:00-23:00",
+          is_open: true,
+          price_band: 2,
+        },
+      }),
+      makeDishRow({
+        id: "D011",
+        prep_minutes: 10,
+        restaurant: {
+          id: "R2",
+          name: "B",
+          city: "Bengaluru",
+          cuisine: "South Indian",
+          lat: 13.1,
+          lng: 77.7,
+          rating: 4,
+          open_hours: "10:00-23:00",
+          is_open: true,
+          price_band: 2,
+        },
+      }),
     ];
 
-    const parsed = searchQuerySchema.parse({ city: "Bengaluru" });
+    const parsed = searchQuerySchema.parse({});
+    const params = resolveEffectiveSearchParams(defaultProfile, parsed);
     const response = buildSearchResponse(
       dishes,
       [r1, r2],
-      parsed,
+      params,
       new Date("2026-12-21T06:30:00Z"),
     );
 
@@ -285,11 +352,12 @@ describe("search response limits and closed restaurants", () => {
       }),
     );
 
-    const parsed = searchQuerySchema.parse({ city: "Bengaluru" });
+    const parsed = searchQuerySchema.parse({});
+    const params = resolveEffectiveSearchParams(defaultProfile, parsed);
     const response = buildSearchResponse(
       dishes,
       [{ lat: 12.9716, lng: 77.5946 }],
-      parsed,
+      params,
       new Date("2026-12-21T06:30:00Z"),
     );
 
@@ -299,13 +367,26 @@ describe("search response limits and closed restaurants", () => {
     assert.equal(response.results.every((r) => !("description" in r)), true);
   });
 
-  it("requires city and requires lat and lng together", () => {
-    assert.equal(searchQuerySchema.safeParse({}).success, false);
-    assert.equal(searchQuerySchema.safeParse({ city: "Bengaluru", lat: 12.9 }).success, false);
-    assert.equal(searchQuerySchema.safeParse({ city: "Bengaluru", lng: 77.5 }).success, false);
-    assert.equal(
-      searchQuerySchema.safeParse({ city: "Bengaluru", lat: 12.9, lng: 77.5 }).success,
-      true,
+  it("ignores query city, lat, and lng and takes them only from the saved profile", () => {
+    const parsed = searchQuerySchema.parse({
+      city: "Mumbai",
+      lat: 19.076,
+      lng: 72.8777,
+    });
+    const params = resolveEffectiveSearchParams(
+      {
+        city: "Pune",
+        lat: 18.5204,
+        lng: 73.8567,
+        diet: "veg",
+        allergens: ["peanut"],
+        budget: 300,
+      },
+      parsed,
     );
+
+    assert.equal(params.city, "Pune");
+    assert.equal(params.lat, 18.5204);
+    assert.equal(params.lng, 73.8567);
   });
 });

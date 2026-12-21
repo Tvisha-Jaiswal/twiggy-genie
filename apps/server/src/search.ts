@@ -1,5 +1,6 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import { z } from "zod";
+import type { AuthenticatedRequest, PublicUser } from "./auth.js";
 import { prisma } from "./db.js";
 import { averageCoordinates, calculateEtaMinutes, haversineKm } from "./geo.js";
 import { isWithinOpenHours } from "./hours.js";
@@ -8,6 +9,9 @@ import {
   classifyAllergens,
   hasBlockedAllergen,
   matchesDiet,
+  mergeAllergens,
+  stricterDiet,
+  type Diet,
 } from "./safety/index.js";
 
 const MAX_RESULTS = 20;
@@ -68,39 +72,67 @@ function parseAllergensParam(value: unknown): string[] | undefined {
   return parsed;
 }
 
-export const searchQuerySchema = z
-  .object({
-    city: z.preprocess(firstString, z.string({ error: "city is required" }).min(1, "city is required")),
-    q: optionalTrimmedString,
-    cuisine: optionalTrimmedString,
-    diet: z.preprocess(
-      (value) => (typeof value === "string" ? value.trim().toLowerCase() || undefined : value),
-      z.enum(["veg", "jain", "eggetarian", "nonveg"]).optional(),
-    ),
-    allergens: z.preprocess(
-      parseAllergensParam,
-      z.array(z.string()).default([]),
-    ),
-    maxPrice: optionalNumber(z.number().finite().min(0)),
-    minRating: optionalNumber(z.number().finite().min(0).max(5)),
-    minSpice: optionalNumber(z.number().int().min(0).max(5)),
-    maxEta: optionalNumber(z.number().finite().min(0)),
-    lat: optionalNumber(z.number().finite().min(-90).max(90)),
-    lng: optionalNumber(z.number().finite().min(-180).max(180)),
-  })
-  .superRefine((data, ctx) => {
-    const hasLat = data.lat !== undefined;
-    const hasLng = data.lng !== undefined;
-    if (hasLat !== hasLng) {
-      ctx.addIssue({
-        code: "custom",
-        path: [hasLat ? "lng" : "lat"],
-        message: "lat and lng must be provided together",
-      });
-    }
-  });
+export const searchQuerySchema = z.object({
+  q: optionalTrimmedString,
+  cuisine: optionalTrimmedString,
+  diet: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim().toLowerCase() || undefined : value),
+    z.enum(["veg", "jain", "eggetarian", "nonveg"]).optional(),
+  ),
+  allergens: z.preprocess(
+    parseAllergensParam,
+    z.array(z.string()).default([]),
+  ),
+  maxPrice: optionalNumber(z.number().finite().min(0)),
+  minRating: optionalNumber(z.number().finite().min(0).max(5)),
+  minSpice: optionalNumber(z.number().int().min(0).max(5)),
+  maxEta: optionalNumber(z.number().finite().min(0)),
+});
 
 export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
+export interface EffectiveSearchParams {
+  city: string;
+  lat: number | null;
+  lng: number | null;
+  q?: string;
+  cuisine?: string;
+  diet: Diet;
+  allergens: string[];
+  maxPrice?: number;
+  minRating?: number;
+  minSpice?: number;
+  maxEta?: number;
+}
+
+export function resolveMaxPrice(
+  profileBudget: number | null | undefined,
+  requestMaxPrice?: number,
+): number | undefined {
+  if (requestMaxPrice !== undefined) {
+    return requestMaxPrice;
+  }
+  return profileBudget ?? undefined;
+}
+
+export function resolveEffectiveSearchParams(
+  profile: Pick<PublicUser, "city" | "lat" | "lng" | "diet" | "allergens" | "budget">,
+  query: SearchQuery,
+): EffectiveSearchParams {
+  return {
+    city: profile.city,
+    lat: profile.lat,
+    lng: profile.lng,
+    q: query.q,
+    cuisine: query.cuisine,
+    diet: stricterDiet(profile.diet, query.diet),
+    allergens: mergeAllergens(profile.allergens, query.allergens),
+    maxPrice: resolveMaxPrice(profile.budget, query.maxPrice),
+    minRating: query.minRating,
+    minSpice: query.minSpice,
+    maxEta: query.maxEta,
+  };
+}
 
 export interface SearchDishRow {
   id: string;
@@ -151,19 +183,19 @@ export interface SearchResultItem {
 export function buildSearchResponse(
   dishes: readonly SearchDishRow[],
   cityRestaurants: readonly { lat: number; lng: number }[],
-  query: SearchQuery,
+  params: EffectiveSearchParams,
   now: Date = new Date(),
 ) {
   const userLocation =
-    query.lat !== undefined && query.lng !== undefined
-      ? { lat: query.lat, lng: query.lng }
+    params.lat !== null && params.lng !== null
+      ? { lat: params.lat, lng: params.lng }
       : averageCoordinates(cityRestaurants);
 
-  const classifiedAllergens = classifyAllergens(query.allergens);
+  const classifiedAllergens = classifyAllergens(params.allergens);
   const warning = buildUnverifiedAllergenWarning(classifiedAllergens.unverified);
 
-  const qLower = query.q?.toLowerCase();
-  const cuisineLower = query.cuisine?.toLowerCase();
+  const qLower = params.q?.toLowerCase();
+  const cuisineLower = params.cuisine?.toLowerCase();
 
   const matches: SearchResultItem[] = [];
 
@@ -187,7 +219,7 @@ export function buildSearchResponse(
         continue;
       }
 
-      if (!matchesDiet(dish, query.diet)) {
+      if (!matchesDiet(dish, params.diet)) {
         continue;
       }
 
@@ -195,15 +227,15 @@ export function buildSearchResponse(
         continue;
       }
 
-      if (query.maxPrice !== undefined && dish.price > query.maxPrice) {
+      if (params.maxPrice !== undefined && dish.price > params.maxPrice) {
         continue;
       }
 
-      if (query.minRating !== undefined && dish.rating < query.minRating) {
+      if (params.minRating !== undefined && dish.rating < params.minRating) {
         continue;
       }
 
-      if (query.minSpice !== undefined && dish.spice_level < query.minSpice) {
+      if (params.minSpice !== undefined && dish.spice_level < params.minSpice) {
         continue;
       }
 
@@ -216,7 +248,7 @@ export function buildSearchResponse(
         lng: restaurant.lng,
       });
 
-      if (query.maxEta !== undefined && etaMinutes > query.maxEta) {
+      if (params.maxEta !== undefined && etaMinutes > params.maxEta) {
         continue;
       }
 
@@ -260,7 +292,15 @@ export function buildSearchResponse(
   };
 }
 
-export async function handleSearch(req: Request, res: Response): Promise<void> {
+export async function handleSearch(
+  req: AuthenticatedRequest,
+  res: Response,
+): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
   const parsed = searchQuerySchema.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({
@@ -270,13 +310,13 @@ export async function handleSearch(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const query = parsed.data;
-  const classifiedAllergens = classifyAllergens(query.allergens);
+  const params = resolveEffectiveSearchParams(req.user, parsed.data);
+  const classifiedAllergens = classifyAllergens(params.allergens);
 
   const [cityRestaurants, dishes] = await Promise.all([
     prisma.restaurant.findMany({
       where: {
-        city: { equals: query.city, mode: "insensitive" },
+        city: { equals: params.city, mode: "insensitive" },
       },
       select: {
         lat: true,
@@ -285,28 +325,28 @@ export async function handleSearch(req: Request, res: Response): Promise<void> {
     }),
     prisma.dish.findMany({
       where: {
-        ...(query.diet === "veg" ? { veg_type: "veg" } : {}),
-        ...(query.diet === "jain" ? { veg_type: "veg", jain_friendly: true } : {}),
-        ...(query.diet === "eggetarian" ? { veg_type: { in: ["veg", "egg"] } } : {}),
+        ...(params.diet === "veg" ? { veg_type: "veg" } : {}),
+        ...(params.diet === "jain" ? { veg_type: "veg", jain_friendly: true } : {}),
+        ...(params.diet === "eggetarian" ? { veg_type: { in: ["veg", "egg"] } } : {}),
         ...(classifiedAllergens.tracked.length > 0
           ? { NOT: { allergens: { hasSome: classifiedAllergens.tracked } } }
           : {}),
-        ...(query.maxPrice !== undefined ? { price: { lte: query.maxPrice } } : {}),
-        ...(query.minRating !== undefined ? { rating: { gte: query.minRating } } : {}),
-        ...(query.minSpice !== undefined ? { spice_level: { gte: query.minSpice } } : {}),
-        ...(query.q
+        ...(params.maxPrice !== undefined ? { price: { lte: params.maxPrice } } : {}),
+        ...(params.minRating !== undefined ? { rating: { gte: params.minRating } } : {}),
+        ...(params.minSpice !== undefined ? { spice_level: { gte: params.minSpice } } : {}),
+        ...(params.q
           ? {
               OR: [
-                { name: { contains: query.q, mode: "insensitive" } },
-                { restaurant: { name: { contains: query.q, mode: "insensitive" } } },
+                { name: { contains: params.q, mode: "insensitive" } },
+                { restaurant: { name: { contains: params.q, mode: "insensitive" } } },
               ],
             }
           : {}),
         restaurant: {
-          city: { equals: query.city, mode: "insensitive" },
+          city: { equals: params.city, mode: "insensitive" },
           is_open: true,
-          ...(query.cuisine
-            ? { cuisine: { equals: query.cuisine, mode: "insensitive" } }
+          ...(params.cuisine
+            ? { cuisine: { equals: params.cuisine, mode: "insensitive" } }
             : {}),
         },
       },
@@ -339,6 +379,6 @@ export async function handleSearch(req: Request, res: Response): Promise<void> {
     }),
   ]);
 
-  const response = buildSearchResponse(dishes, cityRestaurants, query, new Date());
+  const response = buildSearchResponse(dishes, cityRestaurants, params, new Date());
   res.json(response);
 }

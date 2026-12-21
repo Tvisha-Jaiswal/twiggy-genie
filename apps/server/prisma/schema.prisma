@@ -37,3 +37,31 @@ model Dish {
 
   @@index([restaurant_id])
 }
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  password_hash String
+  city          String
+  address       String?
+  lat           Float?
+  lng           Float?
+  diet          String   @default("nonveg")
+  allergens     String[] @default([])
+  budget        Int?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  tokens        Token[]
+}
+
+model Token {
+  id         String   @id @default(cuid())
+  token_hash String   @unique
+  user_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  expires_at DateTime
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@index([expires_at])
+}
