@@ -5,4 +5,11 @@ node_modules/
 .agents/mcp_config.json
 apps/server/src/generated/prisma/
 apps/server/dist/
+apps/web/.next/
 
+apps/server/.agents/skills/
+apps/server/.claude/
+apps/server/.windsurf/
+apps/server/skills-lock.json
+*.tsbuildinfo
+**/.agents/mcp_config.json
