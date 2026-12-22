@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AddressRequiredBanner } from "@/components/AddressRequiredBanner";
+import { ChatClient } from "@/components/ChatClient";
 import { Navbar } from "@/components/Navbar";
 import { callBackend } from "@/lib/backend";
 import { sanitizeUser } from "@/lib/schemas";
@@ -47,30 +47,9 @@ export default async function HomePage() {
   return (
     <div className="min-h-screen">
       <Navbar userEmail={user.email} />
-      <main className="mx-auto max-w-3xl px-4 py-10 space-y-5">
+      <main className="mx-auto max-w-3xl px-4 py-6 space-y-4">
         {!user.address?.trim() ? <AddressRequiredBanner /> : null}
-
-        <section className="rounded-2xl border border-orange-100 bg-white p-6 shadow-sm sm:p-10">
-          <div className="inline-flex rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-800">
-            Coming next
-          </div>
-          <h1 className="mt-4 text-3xl font-bold tracking-tight text-gray-900">
-            Twiggy Genie Chat
-          </h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-gray-600">
-            You are signed in as <span className="font-medium text-gray-900">{user.email}</span>.
-            The ordering chat will live right here, using your saved city ({user.city}), diet (
-            {user.diet}), and allergen preferences.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/profile"
-              className="rounded-lg bg-[#fc8019] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#e06a0a]"
-            >
-              Review profile
-            </Link>
-          </div>
-        </section>
+        <ChatClient userCity={user.city} />
       </main>
     </div>
   );

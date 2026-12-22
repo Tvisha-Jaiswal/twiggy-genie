@@ -8,12 +8,16 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --test src/lib/route-handlers.test.ts"
+    "test": "tsx --test src/lib/route-handlers.test.ts src/lib/chat.test.ts"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/mcp": "^2.0.121",
+    "@ai-sdk/react": "^4.0.214",
+    "ai": "^7.1.18",
     "next": "^16.5.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
