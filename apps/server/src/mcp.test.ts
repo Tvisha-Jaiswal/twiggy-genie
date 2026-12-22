@@ -84,6 +84,7 @@ function createTestStore() {
         price: 350,
         prep_minutes: 10,
         rating: 4.1,
+        image_url: "https://cdn.example.com/dosa.jpg",
         restaurant: restaurants.get("R001")!,
       },
     ],
@@ -100,6 +101,7 @@ function createTestStore() {
         price: 400,
         prep_minutes: 25,
         rating: 4.5,
+        image_url: "http://insecure.example.com/paneer.jpg",
         restaurant: restaurants.get("R002")!,
       },
     ],
@@ -384,6 +386,7 @@ describe("MCP server over Streamable HTTP", () => {
       };
       assert.equal(searchData.count, 1);
       assert.equal(searchData.results[0].dish_id, "D0001");
+      assert.equal(searchData.results[0].image_url, "https://cdn.example.com/dosa.jpg");
       assert.equal("description" in searchData.results[0], false);
 
       // get_menu on R001
@@ -394,11 +397,12 @@ describe("MCP server over Streamable HTTP", () => {
       assert.equal(menuRes.isError, undefined);
       const menuData = menuRes.structuredContent as {
         restaurant: Record<string, unknown>;
-        dishes: Array<{ dish_id: string }>;
+        dishes: Array<{ dish_id: string; image_url: string | null }>;
       };
       assert.equal(menuData.restaurant.id, "R001");
       assert.equal("description" in menuData.restaurant, false);
       assert.equal(menuData.dishes[0].dish_id, "D0001");
+      assert.equal(menuData.dishes[0].image_url, "https://cdn.example.com/dosa.jpg");
 
       // add_to_cart D0001 (default mode=add, quantity=1), set to 3, then set 0 to remove
       const addRes = await client.callTool({
@@ -438,8 +442,16 @@ describe("MCP server over Streamable HTTP", () => {
       });
 
       const viewRes = await client.callTool({ name: "view_cart", arguments: {} });
-      assert.equal((viewRes.structuredContent as { grand_total: number }).grand_total, 2200);
-      assert.equal((viewRes.structuredContent as { restaurant_count: number }).restaurant_count, 2);
+      const viewData = viewRes.structuredContent as {
+        grand_total: number;
+        restaurant_count: number;
+        restaurants: Array<{ items: Array<{ dish_id: string; image_url: string | null }> }>;
+      };
+      assert.equal(viewData.grand_total, 2200);
+      assert.equal(viewData.restaurant_count, 2);
+      // D0001 keeps https image_url; D0026 http image_url is sanitized to null.
+      assert.equal(viewData.restaurants[0].items[0].image_url, "https://cdn.example.com/dosa.jpg");
+      assert.equal(viewData.restaurants[1].items[0].image_url, null);
 
       const previewRes = await client.callTool({ name: "preview_order", arguments: {} });
       assert.equal(previewRes.isError, undefined);

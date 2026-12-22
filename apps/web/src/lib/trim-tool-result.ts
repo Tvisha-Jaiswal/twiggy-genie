@@ -1,3 +1,5 @@
+import { sanitizeHttpsImageUrl } from "./dish-placeholder";
+
 export const MAX_SEARCH_RESULTS_FOR_MODEL = 8;
 
 function stripDescriptions(value: unknown): unknown {
@@ -11,6 +13,10 @@ function stripDescriptions(value: unknown): unknown {
   const result: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (key === "description") {
+      continue;
+    }
+    if (key === "image_url") {
+      result[key] = sanitizeHttpsImageUrl(entry);
       continue;
     }
     result[key] = stripDescriptions(entry);
@@ -115,6 +121,12 @@ function trimSearchResult(payload: Record<string, unknown>) {
         veg_type: r.veg_type,
         price: r.price,
         eta_minutes: r.eta_minutes,
+        ...(r.spice_level !== undefined ? { spice_level: r.spice_level } : {}),
+        ...(Array.isArray(r.allergens) ? { allergens: r.allergens } : {}),
+        ...(r.cuisine !== undefined ? { cuisine: r.cuisine } : {}),
+        ...(r.image_url !== undefined
+          ? { image_url: sanitizeHttpsImageUrl(r.image_url) }
+          : {}),
       };
     });
 

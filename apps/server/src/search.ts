@@ -1,6 +1,7 @@
 import type { Response } from "express";
 import { z } from "zod";
 import type { AuthenticatedRequest, PublicUser } from "./auth.js";
+import { sanitizeImageUrl } from "./commerce/image.js";
 import { prisma } from "./db.js";
 import { averageCoordinates, calculateEtaMinutes, haversineKm } from "./geo.js";
 import { isWithinOpenHours } from "./hours.js";
@@ -145,6 +146,7 @@ export interface SearchDishRow {
   price: number;
   prep_minutes: number;
   rating: number;
+  image_url?: string | null;
   restaurant: {
     id: string;
     name: string;
@@ -178,6 +180,7 @@ export interface SearchResultItem {
   open_hours: string;
   distance_km: number;
   eta_minutes: number;
+  image_url: string | null;
 }
 
 export function buildSearchResponse(
@@ -271,6 +274,7 @@ export function buildSearchResponse(
         open_hours: restaurant.open_hours,
         distance_km: Number(distanceKm.toFixed(2)),
         eta_minutes: etaMinutes,
+        image_url: sanitizeImageUrl(dish.image_url),
       });
     }
   }
@@ -353,6 +357,7 @@ export async function searchDishes(
         price: true,
         prep_minutes: true,
         rating: true,
+        image_url: true,
         restaurant: {
           select: {
             id: true,

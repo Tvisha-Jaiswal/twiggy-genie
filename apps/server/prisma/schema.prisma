@@ -35,6 +35,7 @@ model Dish {
   price         Int
   prep_minutes  Int
   rating        Float
+  image_url     String?
   cart_items    CartItem[]
   order_items   OrderItem[]
 

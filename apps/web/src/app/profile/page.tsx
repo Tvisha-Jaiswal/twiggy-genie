@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AddressRequiredBanner } from "@/components/AddressRequiredBanner";
-import { Navbar } from "@/components/Navbar";
+import { AppShell } from "@/components/AppShell";
 import { WakingUpNotice } from "@/components/WakingUpNotice";
 import {
   DIET_OPTIONS,
@@ -180,8 +180,7 @@ export default function ProfilePage() {
   const missingAddress = !loading && user !== null && !user.address?.trim();
 
   return (
-    <div className="min-h-screen">
-      <Navbar userEmail={user?.email} />
+    <AppShell userEmail={user?.email}>
       <main className="mx-auto max-w-2xl px-4 py-10 space-y-5">
         {missingAddress ? <AddressRequiredBanner showProfileLink={false} /> : null}
 
@@ -318,6 +317,6 @@ export default function ProfilePage() {
           )}
         </div>
       </main>
-    </div>
+    </AppShell>
   );
 }

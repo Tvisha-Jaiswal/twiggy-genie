@@ -80,6 +80,7 @@ const searchRestaurantsOutputSchema = z.object({
       open_hours: z.string(),
       distance_km: z.number(),
       eta_minutes: z.number(),
+      image_url: z.string().nullable(),
     }),
   ),
 });
@@ -114,6 +115,7 @@ const getMenuOutputSchema = z.object({
       price: z.number(),
       prep_minutes: z.number(),
       rating: z.number(),
+      image_url: z.string().nullable(),
       allowed_for_profile: z.boolean(),
       safety_reasons: z.array(z.string()),
     }),
@@ -144,6 +146,7 @@ const cartOutputSchema = z.object({
           quantity: z.number().int(),
           line_total: z.number(),
           prep_minutes: z.number(),
+          image_url: z.string().nullable(),
         }),
       ),
       subtotal: z.number(),
@@ -179,6 +182,7 @@ const orderItemSchema = z.object({
   unit_price: z.number(),
   quantity: z.number().int(),
   line_total: z.number(),
+  image_url: z.string().nullable(),
 });
 
 const previewOrderOutputSchema = z.object({

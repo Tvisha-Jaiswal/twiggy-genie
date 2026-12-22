@@ -8,62 +8,66 @@ import {
 } from "ai";
 import { NextResponse } from "next/server";
 import { getBackendBaseUrl } from "./backend";
-import { GENIE_SYSTEM_PROMPT } from "./chat-prompt";
+import { buildGenieSystemPrompt } from "./chat-prompt";
 import {
   checkPlaceOrderGate,
   type GateMessageLike,
   type PlaceOrderArgs,
 } from "./confirmation-gate";
+import { detectLanguageMode } from "./language-mode";
+import {
+  createTurnFallbackModel,
+  getErrorMeta,
+  isFallbackableModelError,
+  parseFallbackModels,
+} from "./model-fallback";
 import { getSessionTokenFromRequest } from "./session";
+import { createDuplicateToolGuard } from "./tool-dedup";
 import { trimToolResult } from "./trim-tool-result";
 
 export const MAX_CHAT_STEPS = 6;
 export const BUSY_ERROR_MESSAGE = "Genie is busy, try again in a moment";
+export const TIMEOUT_ERROR_MESSAGE = "The request timed out. Please try again.";
+export const BACKEND_WAKING_MESSAGE =
+  "The ordering server is waking up or temporarily unavailable. Please try again in a moment.";
+export const GENERIC_CHAT_ERROR_MESSAGE =
+  "Something went wrong while talking to Genie. Please try again.";
 
 function cleanErrorJson(status: number, code: string, message: string) {
   return NextResponse.json({ error: { code, message } }, { status });
 }
 
 export function isRateLimitError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return typeof error === "string" && /\b429\b|rate limit|resource_exhausted/i.test(error);
-  }
-
-  const record = error as {
-    statusCode?: unknown;
-    status?: unknown;
-    message?: unknown;
-    lastError?: unknown;
-    cause?: unknown;
-  };
-
-  if (record.statusCode === 429 || record.status === 429) {
+  if (isFallbackableModelError(error)) {
     return true;
   }
-
-  if (
-    typeof record.message === "string" &&
-    /\b429\b|rate limit|too many requests|resource_exhausted/i.test(record.message)
-  ) {
-    return true;
-  }
-
-  if (record.lastError && isRateLimitError(record.lastError)) {
-    return true;
-  }
-
-  if (record.cause && isRateLimitError(record.cause)) {
-    return true;
-  }
-
-  return false;
+  return (
+    typeof error === "string" &&
+    /\b429\b|\b503\b|rate limit|quota|resource_exhausted/i.test(error)
+  );
 }
 
-function getSafeStreamErrorMessage(error: unknown): string {
+export function isTimeoutError(error: unknown): boolean {
+  const meta = getErrorMeta(error);
+  return (
+    meta.errorClass === "TimeoutError" ||
+    meta.errorClass === "AbortError" ||
+    /timed?\s*out|timeout|aborted/i.test(meta.message)
+  );
+}
+
+export function getSafeStreamErrorMessage(error: unknown): string {
+  if (isTimeoutError(error)) {
+    return TIMEOUT_ERROR_MESSAGE;
+  }
   if (isRateLimitError(error)) {
     return BUSY_ERROR_MESSAGE;
   }
-  return "Something went wrong while talking to Genie. Please try again.";
+  const meta = getErrorMeta(error);
+  if (/econnrefused|enotfound|fetch failed|backend/i.test(meta.message)) {
+    return BACKEND_WAKING_MESSAGE;
+  }
+  return GENERIC_CHAT_ERROR_MESSAGE;
 }
 
 function wrapToolsWithGateAndTrimmer(
@@ -71,6 +75,7 @@ function wrapToolsWithGateAndTrimmer(
   messages: readonly GateMessageLike[],
 ): Record<string, unknown> {
   const wrapped: Record<string, unknown> = {};
+  const dedupGuard = createDuplicateToolGuard();
 
   for (const [toolName, rawTool] of Object.entries(rawTools)) {
     if (typeof rawTool !== "object" || rawTool === null) {
@@ -89,6 +94,16 @@ function wrapToolsWithGateAndTrimmer(
     delete nextTool.outputSchema;
 
     nextTool.execute = async (args: unknown, options: unknown) => {
+      const startMs = Date.now();
+
+      const dupCheck = dedupGuard.check(toolName, args);
+      if (dupCheck.hit) {
+        console.log(
+          `[chat] tool=${toolName} status=deduped durationMs=${Date.now() - startMs}`,
+        );
+        return dupCheck.result;
+      }
+
       if (toolName === "place_order") {
         const decision = checkPlaceOrderGate({
           messages,
@@ -98,6 +113,9 @@ function wrapToolsWithGateAndTrimmer(
         });
 
         if (!decision.allowed) {
+          console.log(
+            `[chat] tool=${toolName} status=blocked code=${decision.code} durationMs=${Date.now() - startMs}`,
+          );
           return {
             error: {
               code: decision.code,
@@ -113,8 +131,24 @@ function wrapToolsWithGateAndTrimmer(
         const rawResult = await (
           originalExecute as (a: unknown, o: unknown) => Promise<unknown>
         )(args, options);
-        return trimToolResult(toolName, rawResult);
-      } catch {
+        const trimmed = trimToolResult(toolName, rawResult);
+        const isErr =
+          typeof trimmed === "object" &&
+          trimmed !== null &&
+          "error" in (trimmed as Record<string, unknown>);
+        if (!isErr) {
+          dedupGuard.onToolExecuted(toolName);
+          dedupGuard.record(toolName, args, trimmed);
+        }
+        console.log(
+          `[chat] tool=${toolName} status=${isErr ? "blocked" : "ok"} durationMs=${Date.now() - startMs}`,
+        );
+        return trimmed;
+      } catch (error) {
+        const meta = getErrorMeta(error);
+        console.warn(
+          `[chat] tool=${toolName} status=error durationMs=${Date.now() - startMs} class=${meta.errorClass} statusCode=${meta.status ?? "none"} message=${meta.message}`,
+        );
         return {
           error: {
             code: "TOOL_ERROR",
@@ -134,6 +168,7 @@ function wrapToolsWithGateAndTrimmer(
 export interface ChatHandlerDeps {
   backendUrl?: string;
   geminiModel?: string;
+  geminiFallbackModels?: string;
   geminiApiKey?: string;
 }
 
@@ -146,8 +181,8 @@ export async function handleChatRequest(
     return cleanErrorJson(401, "UNAUTHORIZED", "Please log in to use Genie chat.");
   }
 
-  const modelName = (deps.geminiModel ?? process.env.GEMINI_MODEL)?.trim();
-  if (!modelName) {
+  const primaryModelName = (deps.geminiModel ?? process.env.GEMINI_MODEL)?.trim();
+  if (!primaryModelName) {
     return cleanErrorJson(
       503,
       "MODEL_NOT_CONFIGURED",
@@ -171,7 +206,7 @@ export async function handleChatRequest(
     return cleanErrorJson(
       503,
       "BACKEND_UNAVAILABLE",
-      "Backend service is not configured. Please try again later.",
+      BACKEND_WAKING_MESSAGE,
     );
   }
 
@@ -187,6 +222,14 @@ export async function handleChatRequest(
   }
 
   const uiMessages = body.messages as UIMessage[];
+  const languageMode = detectLanguageMode(uiMessages as unknown as GateMessageLike[]);
+  const systemPrompt = buildGenieSystemPrompt(languageMode, new Date());
+
+  const modelNames = parseFallbackModels(
+    primaryModelName,
+    deps.geminiFallbackModels ?? process.env.GEMINI_FALLBACK_MODELS,
+  );
+  const requestStartMs = Date.now();
 
   let mcpClient: Awaited<ReturnType<typeof createMCPClient>> | undefined;
   const closeClient = async () => {
@@ -201,7 +244,7 @@ export async function handleChatRequest(
   };
 
   try {
-    // Token is passed strictly to the backend MCP HTTP header; never sent to Gemini or the browser.
+    // Token is passed strictly to the backend MCP HTTP header; never sent to Gemini, logged, or returned.
     mcpClient = await createMCPClient({
       transport: {
         type: "http",
@@ -220,37 +263,58 @@ export async function handleChatRequest(
 
     const modelMessages = await convertToModelMessages(uiMessages);
     const googleProvider = createGoogleGenerativeAI({ apiKey });
+    const turnModel = createTurnFallbackModel({
+      models: modelNames.map((name) => googleProvider(name)),
+    });
 
     const result = streamText({
-      model: googleProvider(modelName),
-      system: GENIE_SYSTEM_PROMPT,
+      model: turnModel,
+      system: systemPrompt,
       messages: modelMessages,
       tools: wrappedTools as Parameters<typeof streamText>[0]["tools"],
       stopWhen: stepCountIs(MAX_CHAT_STEPS),
-      maxRetries: 1,
+      // Fallback handles candidate model switching before output without repeating completed tool calls.
+      maxRetries: 0,
       onFinish: async () => {
+        console.log(
+          `[chat] finished lang=${languageMode} model=${turnModel.modelId} totalMs=${Date.now() - requestStartMs}`,
+        );
         await closeClient();
       },
       onAbort: async () => {
+        console.warn(`[chat] aborted totalMs=${Date.now() - requestStartMs}`);
         await closeClient();
       },
-      onError: async () => {
+      onError: async (event) => {
+        const meta = getErrorMeta(event.error);
+        console.error(
+          `[chat] stream-error model=${turnModel.modelId} totalMs=${Date.now() - requestStartMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+        );
         await closeClient();
       },
     });
 
     return result.toUIMessageStreamResponse({
-      onError: (error) => getSafeStreamErrorMessage(error),
+      onError: (error) => {
+        const meta = getErrorMeta(error);
+        console.error(
+          `[chat] response-error model=${turnModel.modelId} totalMs=${Date.now() - requestStartMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+        );
+        return getSafeStreamErrorMessage(error);
+      },
     });
   } catch (error) {
     await closeClient();
+    const meta = getErrorMeta(error);
+    console.error(
+      `[chat] setup-error totalMs=${Date.now() - requestStartMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+    );
+    if (isTimeoutError(error)) {
+      return cleanErrorJson(504, "TIMEOUT", TIMEOUT_ERROR_MESSAGE);
+    }
     if (isRateLimitError(error)) {
       return cleanErrorJson(429, "RATE_LIMITED", BUSY_ERROR_MESSAGE);
     }
-    return cleanErrorJson(
-      503,
-      "BACKEND_UNAVAILABLE",
-      "Could not reach the ordering server. Please try again shortly.",
-    );
+    return cleanErrorJson(503, "BACKEND_UNAVAILABLE", BACKEND_WAKING_MESSAGE);
   }
 }

@@ -22,6 +22,7 @@ export interface CommerceDish {
   price: number;
   prep_minutes: number;
   rating: number;
+  image_url?: string | null;
   restaurant: CommerceRestaurant;
 }
 
@@ -48,6 +49,7 @@ export interface CommerceOrderItemRecord {
   unit_price: number;
   quantity: number;
   line_total: number;
+  image_url?: string | null;
 }
 
 export interface CommerceOrderRecord {

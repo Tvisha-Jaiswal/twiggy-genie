@@ -1,5 +1,6 @@
 import { prisma } from "../db.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { sanitizeImageUrl } from "./image.js";
 import type {
   CommerceOrderRecord,
   CommerceStore,
@@ -29,6 +30,7 @@ const dishSelect = {
   price: true,
   prep_minutes: true,
   rating: true,
+  image_url: true,
   restaurant: {
     select: restaurantSelect,
   },
@@ -59,6 +61,9 @@ const orderSelect = {
       unit_price: true,
       quantity: true,
       line_total: true,
+      dish: {
+        select: { image_url: true },
+      },
     },
     orderBy: { dish_id: "asc" as const },
   },
@@ -86,6 +91,7 @@ function mapOrderRow(row: {
     unit_price: number;
     quantity: number;
     line_total: number;
+    dish?: { image_url: string | null } | null;
   }>;
 }): CommerceOrderRecord {
   return {
@@ -104,7 +110,14 @@ function mapOrderRow(row: {
     high_value_confirmed: row.high_value_confirmed,
     placed_at: row.placed_at,
     cancelled_at: row.cancelled_at,
-    items: row.items,
+    items: row.items.map((item) => ({
+      dish_id: item.dish_id,
+      name: item.name,
+      unit_price: item.unit_price,
+      quantity: item.quantity,
+      line_total: item.line_total,
+      image_url: sanitizeImageUrl(item.dish?.image_url),
+    })),
   };
 }
 
@@ -240,7 +253,13 @@ function buildStore(client: Prisma.TransactionClient | typeof prisma): CommerceS
           high_value_confirmed: data.high_value_confirmed,
           placed_at: data.placed_at,
           items: {
-            create: data.items,
+            create: data.items.map((item) => ({
+              dish_id: item.dish_id,
+              name: item.name,
+              unit_price: item.unit_price,
+              quantity: item.quantity,
+              line_total: item.line_total,
+            })),
           },
         },
         select: orderSelect,

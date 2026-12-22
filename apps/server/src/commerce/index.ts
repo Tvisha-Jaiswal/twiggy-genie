@@ -9,6 +9,7 @@ import {
   matchesDiet,
 } from "../safety/index.js";
 import { CommerceError } from "./errors.js";
+import { sanitizeImageUrl } from "./image.js";
 import { prismaCommerceStore } from "./store.js";
 import { canCancelOrderStatus, computeOrderStatus } from "./status.js";
 import type {
@@ -216,6 +217,7 @@ function formatCart(items: CommerceCartItem[]) {
       quantity: item.quantity,
       line_total: item.dish.price * item.quantity,
       prep_minutes: item.dish.prep_minutes,
+      image_url: sanitizeImageUrl(item.dish.image_url),
     }));
 
     const subtotal = formattedItems.reduce((sum, item) => sum + item.line_total, 0);
@@ -264,7 +266,10 @@ function formatOrder(order: CommerceOrderRecord, now: Date) {
     high_value_confirmed: order.high_value_confirmed,
     placed_at: order.placed_at,
     cancelled_at: order.cancelled_at,
-    items: order.items,
+    items: order.items.map((item) => ({
+      ...item,
+      image_url: sanitizeImageUrl(item.image_url),
+    })),
   };
 }
 
@@ -361,6 +366,7 @@ async function validateCartForOrder(
       unit_price: item.dish.price,
       quantity: item.quantity,
       line_total: item.dish.price * item.quantity,
+      image_url: sanitizeImageUrl(item.dish.image_url),
     }));
     const subtotal = orderItems.reduce((sum, item) => sum + item.line_total, 0);
     const etaMinutes = await computeEtaForGroup(
@@ -450,6 +456,7 @@ export async function getMenu(
         price: dish.price,
         prep_minutes: dish.prep_minutes,
         rating: dish.rating,
+        image_url: sanitizeImageUrl(dish.image_url),
         allowed_for_profile: safety.allowed,
         safety_reasons: safety.reasons,
       };
