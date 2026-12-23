@@ -83,16 +83,16 @@ function StatusSteps({ status }: { status: string }) {
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
       {ACTIVE_STATUS_STEPS.map((step, idx) => {
         const done = idx <= currentIdx;
         return (
           <span
             key={step}
-            className={`rounded-full px-2 py-0.5 font-semibold ${
+            className={`rounded-full px-2.5 py-1 font-semibold ${
               done
                 ? "bg-[#fc8019] text-white"
-                : "bg-gray-100 text-gray-400"
+                : "bg-gray-100 text-gray-500"
             }`}
           >
             {step.replaceAll("_", " ")}
@@ -202,11 +202,11 @@ export function OrdersClient() {
   const groups = useMemo(() => groupOrdersByCheckout(orders), [orders]);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 space-y-5">
+    <main className="mx-auto w-full max-w-4xl space-y-4 px-3 py-5 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:space-y-5 sm:px-4 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-gray-900">Your orders</h1>
-          <p className="text-xs text-gray-600">
+          <p className="text-sm text-gray-600">
             {hasActiveOrders
               ? "Auto-refreshing every 15 seconds while orders are active."
               : "Past and active orders, newest first."}
@@ -216,7 +216,7 @@ export function OrdersClient() {
           type="button"
           onClick={() => void loadOrders(false)}
           disabled={loading}
-          className="rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-60"
+          className="inline-flex min-h-11 items-center rounded-lg border border-orange-200 bg-white px-4 py-2 text-sm font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-60"
         >
           Refresh
         </button>
@@ -227,7 +227,7 @@ export function OrdersClient() {
       {error ? (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="break-words rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
         >
           {error}
         </div>
@@ -236,28 +236,28 @@ export function OrdersClient() {
       {loading ? (
         <p className="text-sm text-gray-500">Loading your orders...</p>
       ) : groups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-orange-200 bg-white p-8 text-center">
-          <p className="text-sm font-semibold text-gray-800">No orders yet</p>
-          <p className="mt-1 text-xs text-gray-500">
+        <div className="rounded-2xl border border-dashed border-orange-200 bg-white p-6 text-center sm:p-8">
+          <p className="text-base font-semibold text-gray-800">No orders yet</p>
+          <p className="mt-1 text-sm text-gray-500">
             Find something delicious with Genie and place your first order.
           </p>
           <Link
             href="/"
-            className="mt-4 inline-block rounded-lg bg-[#fc8019] px-4 py-2 text-xs font-semibold text-white hover:bg-[#e06a0a]"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-[#fc8019] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#e06a0a]"
           >
             Go to chat
           </Link>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4 sm:space-y-5">
           {groups.map((group) => (
             <section
               key={group.groupKey}
-              className="rounded-2xl border border-orange-100 bg-white p-4 shadow-xs sm:p-5 space-y-4"
+              className="min-w-0 space-y-4 rounded-2xl border border-orange-100 bg-white p-3.5 shadow-xs sm:p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100 pb-3">
-                <div>
-                  <p className="text-xs font-semibold text-gray-500">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold text-gray-600">
                     {new Date(group.placedAt).toLocaleString("en-IN", {
                       timeZone: "Asia/Kolkata",
                       dateStyle: "medium",
@@ -266,23 +266,23 @@ export function OrdersClient() {
                     {group.orders.length > 1 ? ` · ${group.orders.length} restaurants` : ""}
                   </p>
                 </div>
-                <p className="text-sm font-bold text-gray-900">
+                <p className="shrink-0 text-base font-bold text-gray-900">
                   Total: ₹{group.grandTotal}
                 </p>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3 sm:space-y-4">
                 {group.orders.map((order) => (
                   <article
                     key={order.order_id}
-                    className="rounded-xl border border-gray-100 bg-orange-50/20 p-3.5 space-y-2.5"
+                    className="min-w-0 space-y-2.5 rounded-xl border border-gray-100 bg-orange-50/20 p-3 sm:p-3.5"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <h2 className="text-sm font-bold text-gray-900">
+                      <div className="min-w-0">
+                        <h2 className="break-words text-base font-bold text-gray-900">
                           {order.restaurant_name}
                         </h2>
-                        <p className="text-xs text-gray-500">
+                        <p className="text-sm text-gray-600">
                           ETA: {order.eta_minutes} min · ₹{order.total}
                         </p>
                       </div>
@@ -291,7 +291,7 @@ export function OrdersClient() {
                           type="button"
                           disabled={cancellingId === order.order_id}
                           onClick={() => void handleCancel(order.order_id)}
-                          className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                          className="inline-flex min-h-11 items-center rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
                         >
                           {cancellingId === order.order_id ? "Cancelling..." : "Cancel"}
                         </button>
@@ -300,13 +300,13 @@ export function OrdersClient() {
 
                     <StatusSteps status={order.status} />
 
-                    <ul className="space-y-1 text-xs text-gray-700">
+                    <ul className="space-y-1.5 text-sm text-gray-700">
                       {order.items.map((item) => (
-                        <li key={item.dish_id} className="flex justify-between">
-                          <span>
+                        <li key={item.dish_id} className="flex justify-between gap-2">
+                          <span className="min-w-0 break-words">
                             {item.quantity}× {item.name}
                           </span>
-                          <span className="font-medium">₹{item.line_total}</span>
+                          <span className="shrink-0 font-medium">₹{item.line_total}</span>
                         </li>
                       ))}
                     </ul>

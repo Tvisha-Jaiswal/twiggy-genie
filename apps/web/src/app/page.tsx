@@ -46,9 +46,13 @@ export default async function HomePage() {
   const hasLocation = user.lat !== null && user.lng !== null;
 
   return (
-    <AppShell userEmail={user.email} hasLocation={hasLocation}>
-      <main className="mx-auto max-w-4xl px-4 py-5 space-y-4">
-        {!user.address?.trim() ? <AddressRequiredBanner /> : null}
+    <AppShell userEmail={user.email} hasLocation={hasLocation} fillViewport>
+      <main className="mx-auto flex w-full max-w-4xl flex-1 min-h-0 flex-col gap-2 px-2 py-2 sm:gap-3 sm:px-4 sm:py-4">
+        {!user.address?.trim() ? (
+          <div className="shrink-0">
+            <AddressRequiredBanner />
+          </div>
+        ) : null}
         <ChatClient userId={user.id} userCity={user.city} />
       </main>
     </AppShell>

@@ -44,25 +44,25 @@ export function ToolActivityLine({ items }: { items: ActivityItemInput[] }) {
   const isRunning = grouped.some((g) => g.badge === "running");
 
   return (
-    <div className="w-full max-w-xl rounded-lg border border-orange-100 bg-orange-50/40 px-3 py-1.5 text-xs text-gray-700">
+    <div className="w-full min-w-0 max-w-xl rounded-lg border border-orange-100 bg-orange-50/40 px-3 py-1 text-sm text-gray-700">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-2 text-left"
+        className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 text-left"
       >
-        <span className="truncate">
+        <span className="min-w-0 flex-1 break-words">
           <span className="font-semibold text-gray-800">Genie used:</span>{" "}
           <span className={hasBlocked ? "text-red-700" : isRunning ? "text-orange-700" : "text-gray-600"}>
             {headline}
           </span>
         </span>
-        <span className="shrink-0 text-[11px] font-medium text-orange-700">
+        <span className="shrink-0 text-sm font-medium text-orange-700">
           {expanded ? "Hide" : "Steps"}
         </span>
       </button>
 
       {expanded ? (
-        <div className="mt-2 space-y-2 border-t border-orange-100 pt-2">
+        <div className="mt-1 space-y-2 border-t border-orange-100 pt-2 pb-1">
           {grouped.map((item, idx) => {
             const badgeClass =
               item.badge === "blocked"
@@ -78,29 +78,29 @@ export function ToolActivityLine({ items }: { items: ActivityItemInput[] }) {
                   : "Running";
 
             return (
-              <div key={`${item.toolName}-${idx}`} className="rounded-md bg-white/80 p-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-gray-900">
+              <div key={`${item.toolName}-${idx}`} className="min-w-0 rounded-md bg-white/80 p-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 break-words font-medium text-gray-900">
                     {item.label}
                     {item.count > 1 ? ` ×${item.count}` : ""}
                   </span>
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${badgeClass}`}>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${badgeClass}`}>
                     {badgeLabel}
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11px] text-gray-600">
+                <p className="mt-1 break-words text-sm text-gray-600">
                   {item.badge === "blocked" ? toFriendlyMessage(item.summary) : item.summary}
                 </p>
-                <details className="mt-1 text-[10px] text-gray-500">
-                  <summary className="cursor-pointer select-none hover:text-gray-700">
+                <details className="mt-1.5 min-w-0 text-xs text-gray-500">
+                  <summary className="flex min-h-11 cursor-pointer select-none items-center text-sm hover:text-gray-700">
                     Details
                   </summary>
                   {item.badge === "blocked" ? (
-                    <p className="mt-1 text-[10px] text-red-700">
+                    <p className="mt-1 break-words text-sm text-red-700">
                       {toFriendlyMessage(item.summary)}
                     </p>
                   ) : null}
-                  <pre className="mt-1 max-h-36 overflow-auto rounded bg-gray-50 p-2 font-mono text-[10px] text-gray-700">
+                  <pre className="mt-1 max-h-40 w-full max-w-full overflow-auto whitespace-pre-wrap break-all rounded bg-gray-50 p-2 font-mono text-xs text-gray-700">
                     {JSON.stringify(redactSensitive(item.details), null, 2)}
                   </pre>
                 </details>

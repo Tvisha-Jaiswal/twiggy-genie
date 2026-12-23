@@ -27,7 +27,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       parts.push(
         <code
           key={`${keyPrefix}-c-${partIdx++}`}
-          className="rounded bg-orange-100/80 px-1 py-0.5 font-mono text-[0.9em] text-orange-950"
+          className="break-words rounded bg-orange-100/80 px-1 py-0.5 font-mono text-[0.9em] text-orange-950"
         >
           {token.slice(1, -1)}
         </code>,
@@ -107,5 +107,5 @@ export function SafeMarkdown({ text }: { text: string }) {
     i += 1;
   }
 
-  return <div className="space-y-0.5">{blocks}</div>;
+  return <div className="min-w-0 space-y-0.5 break-words">{blocks}</div>;
 }

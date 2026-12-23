@@ -55,10 +55,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-dvh">
       <Navbar />
-      <main className="mx-auto max-w-md px-4 py-12">
-        <div className="rounded-2xl border border-orange-100 bg-white p-6 shadow-sm sm:p-8">
+      <main className="mx-auto w-full max-w-md px-3 py-8 sm:px-4 sm:py-12">
+        <div className="min-w-0 rounded-2xl border border-orange-100 bg-white p-5 shadow-sm sm:p-8">
           <h1 className="text-2xl font-bold text-gray-900">Welcome back</h1>
           <p className="mt-1 text-sm text-gray-600">
             Log in to your Twiggy Genie account.
@@ -76,7 +76,7 @@ export default function LoginPage() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                 placeholder="you@example.com"
               />
             </div>
@@ -107,7 +107,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#fc8019] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
+              className="min-h-11 w-full rounded-lg bg-[#fc8019] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
             >
               {submitting ? "Logging in..." : "Log in"}
             </button>

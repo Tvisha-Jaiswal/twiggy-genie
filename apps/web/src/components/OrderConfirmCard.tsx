@@ -83,44 +83,44 @@ export function OrderConfirmCard({
     <div
       role="region"
       aria-label="Order confirmation required"
-      className={`w-full max-w-md rounded-2xl border p-4 shadow-xs space-y-3 ${
+      className={`w-full min-w-0 max-w-md space-y-3 rounded-2xl border p-3.5 shadow-xs sm:p-4 ${
         isActive
           ? "border-amber-300 bg-amber-50/70"
           : "border-gray-200 bg-gray-50"
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-gray-900">
           Confirm your order
         </h3>
         <span
-          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeClass}`}
         >
           {badgeText}
         </span>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-gray-700">
-        <div>
-          <dt className="text-gray-500">Server total</dt>
+      <dl className="grid grid-cols-1 gap-2 text-sm text-gray-700 min-[360px]:grid-cols-2">
+        <div className="min-w-0">
+          <dt className="text-xs text-gray-500">Server total</dt>
           <dd className="text-sm font-bold text-gray-900">
             ₹{preview.grand_total}
           </dd>
         </div>
-        <div>
-          <dt className="text-gray-500">Restaurants</dt>
+        <div className="min-w-0">
+          <dt className="text-xs text-gray-500">Restaurants</dt>
           <dd className="font-semibold text-gray-900">
             {preview.restaurant_count}
           </dd>
         </div>
-        <div className="col-span-2">
-          <dt className="text-gray-500">Estimated delivery (ETA)</dt>
-          <dd className="font-medium text-gray-900">{etaText}</dd>
+        <div className="min-w-0 min-[360px]:col-span-2">
+          <dt className="text-xs text-gray-500">Estimated delivery (ETA)</dt>
+          <dd className="break-words font-medium text-gray-900">{etaText}</dd>
         </div>
         {preview.delivery_address ? (
-          <div className="col-span-2">
-            <dt className="text-gray-500">Delivering to</dt>
-            <dd className="font-medium text-gray-900">
+          <div className="min-w-0 min-[360px]:col-span-2">
+            <dt className="text-xs text-gray-500">Delivering to</dt>
+            <dd className="break-words font-medium text-gray-900">
               {preview.delivery_address}
             </dd>
           </div>
@@ -128,7 +128,7 @@ export function OrderConfirmCard({
       </dl>
 
       {preview.requires_high_value ? (
-        <p className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs text-amber-950">
+        <p className="break-words rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-amber-950">
           {isActive
             ? "This order is above ₹2,000. Please click Proceed with order below to confirm placing it."
             : "This order is above ₹2,000 and required explicit confirmation."}
@@ -136,7 +136,7 @@ export function OrderConfirmCard({
       ) : null}
 
       {preview.requires_allergens ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+        <p className="break-words rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
           Menu data cannot confirm these dishes are free of:{" "}
           <strong>
             {preview.unverified_allergens.length > 0
@@ -148,24 +148,24 @@ export function OrderConfirmCard({
       ) : null}
 
       {status === "expired" ? (
-        <p className="text-xs font-medium text-gray-600">
+        <p className="break-words text-sm font-medium text-gray-600">
           This preview has expired or was replaced by a newer preview. Ask Genie to prepare a fresh order summary before proceeding.
         </p>
       ) : status === "cancelled" ? (
-        <p className="text-xs font-medium text-gray-600">
+        <p className="break-words text-sm font-medium text-gray-600">
           This order was cancelled. Ask Genie if you would like to review a new order.
         </p>
       ) : status === "confirmed" ? (
-        <p className="text-xs font-medium text-green-800">
+        <p className="text-sm font-medium text-green-800">
           Confirmation sent.
         </p>
       ) : (
-        <div className="flex gap-2 pt-1">
+        <div className="flex flex-col gap-2 pt-1 min-[360px]:flex-row">
           <button
             type="button"
             disabled={disabled}
             onClick={onCancel}
-            className="flex-1 rounded-xl border border-gray-300 bg-white py-2 text-xs font-semibold text-gray-700 transition hover:bg-gray-100 disabled:opacity-60"
+            className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 disabled:opacity-60 min-[360px]:flex-1"
           >
             Cancel
           </button>
@@ -175,7 +175,7 @@ export function OrderConfirmCard({
             onClick={() =>
               onProceed(preview.confirmation_id, preview.required_flags)
             }
-            className="flex-[2] rounded-xl bg-[#fc8019] py-2 text-xs font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
+            className="min-h-11 rounded-xl bg-[#fc8019] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60 min-[360px]:flex-[2]"
           >
             Proceed with order
           </button>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   shouldOpenProceedModal,
   toFriendlyMessage,
@@ -63,6 +63,78 @@ export function CartDrawer() {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [acceptedHighValue, setAcceptedHighValue] = useState(false);
   const [acceptedAllergens, setAcceptedAllergens] = useState(false);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+
+  // Lock background page scroll while the drawer or Proceed modal is open.
+  useEffect(() => {
+    if (!drawerOpen && !showConfirmModal) {
+      return;
+    }
+    const prevOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [drawerOpen, showConfirmModal]);
+
+  // Keep keyboard focus trapped inside the active dialog (Proceed modal or cart drawer).
+  useEffect(() => {
+    if (!drawerOpen) {
+      return;
+    }
+    const container = showConfirmModal ? modalRef.current : drawerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const getFocusable = () =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const focusables = getFocusable();
+    (focusables[0] ?? container).focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") {
+        return;
+      }
+      const list = getFocusable();
+      if (list.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (event.shiftKey) {
+        if (document.activeElement === first || !container.contains(document.activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !container.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused && document.contains(previouslyFocused)) {
+        previouslyFocused.focus();
+      }
+    };
+  }, [drawerOpen, showConfirmModal]);
 
   useEffect(() => {
     if (!drawerOpen) {
@@ -193,7 +265,7 @@ export function CartDrawer() {
   const isEmpty = !cart || cart.restaurants.length === 0;
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end">
+    <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-stretch sm:justify-end">
       <div
         className="fixed inset-0 bg-black/40"
         aria-hidden="true"
@@ -201,38 +273,41 @@ export function CartDrawer() {
       />
 
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         role="dialog"
+        aria-modal="true"
         aria-label="Your cart"
-        className="relative z-50 flex h-full w-full max-w-md flex-col bg-white shadow-xl"
+        className="relative z-50 flex h-[92dvh] max-h-dvh w-full min-w-0 flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl outline-none sm:h-full sm:max-w-md sm:rounded-none"
       >
-        <div className="flex items-center justify-between border-b border-orange-100 px-5 py-4">
-          <h2 className="text-lg font-bold text-gray-900">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-orange-100 px-4 py-3 sm:px-5 sm:py-4">
+          <h2 className="min-w-0 truncate text-lg font-bold text-gray-900">
             {step === "preview" ? "Review and order" : "Your cart"}
           </h2>
           <button
             type="button"
             onClick={closeDrawer}
-            className="rounded-lg px-2 py-1 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900"
           >
             Close
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div className="flex-1 min-h-0 min-w-0 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 sm:px-5">
           <WakingUpNotice visible={wakingUp} />
           {!hasLocation && !isEmpty ? <EtaEstimateNote /> : null}
 
           {error ? (
             <div
               role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800"
+              className="break-words rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
             >
               <p>{error}</p>
               {errorCode === "ADDRESS_REQUIRED" ? (
                 <Link
                   href="/profile"
                   onClick={closeDrawer}
-                  className="mt-2 inline-block font-semibold text-orange-700 underline"
+                  className="mt-2 inline-flex min-h-11 items-center font-semibold text-orange-700 underline"
                 >
                   Add address on Profile
                 </Link>
@@ -250,23 +325,23 @@ export function CartDrawer() {
                 {cart.restaurants.map((group) => (
                   <div
                     key={group.restaurant.id}
-                    className="rounded-xl border border-orange-100 bg-orange-50/30 p-3.5"
+                    className="min-w-0 rounded-xl border border-orange-100 bg-orange-50/30 p-3.5"
                   >
-                    <div className="flex items-center justify-between border-b border-orange-100 pb-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-gray-900">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-orange-100 pb-2">
+                      <div className="min-w-0">
+                        <h3 className="break-words text-sm font-semibold text-gray-900">
                           {group.restaurant.name}
                         </h3>
-                        <p className="text-xs text-gray-500">{group.restaurant.cuisine}</p>
+                        <p className="break-words text-sm text-gray-500">{group.restaurant.cuisine}</p>
                       </div>
-                      <span className="text-xs font-bold text-gray-900">
+                      <span className="shrink-0 text-sm font-bold text-gray-900">
                         Subtotal: ₹{group.subtotal}
                       </span>
                     </div>
 
                     <div className="mt-3 space-y-3">
                       {group.items.map((item) => (
-                        <div key={item.dish_id} className="flex items-center gap-3">
+                        <div key={item.dish_id} className="flex min-w-0 flex-wrap items-center gap-2.5 sm:flex-nowrap sm:gap-3">
                           <DishImage
                             name={item.name}
                             cuisine={group.restaurant.cuisine}
@@ -274,13 +349,13 @@ export function CartDrawer() {
                             size="thumb"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-gray-900">
+                            <p className="break-words text-sm font-medium text-gray-900">
                               {item.name}
                             </p>
-                            <p className="text-xs text-gray-500">₹{item.unit_price} each</p>
+                            <p className="text-sm text-gray-500">₹{item.unit_price} each</p>
                           </div>
-                          <div className="flex flex-col items-end gap-1">
-                            <div className="flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-1.5 py-0.5">
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <div className="flex items-center gap-1 rounded-lg border border-orange-200 bg-white p-0.5">
                               <button
                                 type="button"
                                 aria-label={`Decrease ${item.name}`}
@@ -288,11 +363,11 @@ export function CartDrawer() {
                                   const res = await updateItem(item.dish_id, item.quantity - 1);
                                   if (!res.ok) setError(res.message ?? "Could not update item.");
                                 }}
-                                className="h-5 w-5 text-sm font-bold text-[#e06a0a]"
+                                className="inline-flex h-11 w-11 items-center justify-center rounded text-base font-bold text-[#e06a0a] hover:bg-orange-50"
                               >
                                 -
                               </button>
-                              <span className="w-5 text-center text-xs font-bold">
+                              <span className="w-6 text-center text-sm font-bold">
                                 {item.quantity}
                               </span>
                               <button
@@ -302,7 +377,7 @@ export function CartDrawer() {
                                   const res = await updateItem(item.dish_id, item.quantity + 1);
                                   if (!res.ok) setError(res.message ?? "Could not update item.");
                                 }}
-                                className="h-5 w-5 text-sm font-bold text-[#e06a0a]"
+                                className="inline-flex h-11 w-11 items-center justify-center rounded text-base font-bold text-[#e06a0a] hover:bg-orange-50"
                               >
                                 +
                               </button>
@@ -313,7 +388,7 @@ export function CartDrawer() {
                                 const res = await removeItem(item.dish_id);
                                 if (!res.ok) setError(res.message ?? "Could not remove item.");
                               }}
-                              className="text-[11px] font-medium text-gray-400 hover:text-red-600"
+                              className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-gray-500 hover:text-red-600"
                             >
                               Remove
                             </button>
@@ -326,8 +401,8 @@ export function CartDrawer() {
               </>
             )
           ) : preview ? (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs">
+            <div className="min-w-0 space-y-4">
+              <div className="break-words rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm">
                 <p className="font-semibold text-gray-800">Delivering to</p>
                 <p className="mt-0.5 text-gray-700">{preview.delivery_address}</p>
                 {preview.address_note ? (
@@ -338,23 +413,23 @@ export function CartDrawer() {
               {preview.restaurants.map((group) => (
                 <div
                   key={group.restaurant.id}
-                  className="rounded-xl border border-orange-100 bg-orange-50/30 p-3.5 text-xs"
+                  className="min-w-0 rounded-xl border border-orange-100 bg-orange-50/30 p-3.5 text-sm"
                 >
-                  <div className="flex items-center justify-between border-b border-orange-100 pb-2">
-                    <span className="text-sm font-semibold text-gray-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100 pb-2">
+                    <span className="min-w-0 break-words font-semibold text-gray-900">
                       {group.restaurant.name}
                     </span>
-                    <span className="rounded-full bg-orange-100 px-2 py-0.5 font-semibold text-orange-800">
+                    <span className="shrink-0 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-800">
                       ETA {group.eta_minutes} min
                     </span>
                   </div>
                   <ul className="mt-2 space-y-1">
                     {group.items.map((item) => (
-                      <li key={item.dish_id} className="flex justify-between text-gray-700">
-                        <span>
+                      <li key={item.dish_id} className="flex justify-between gap-2 text-gray-700">
+                        <span className="min-w-0 break-words">
                           {item.quantity}× {item.name}
                         </span>
-                        <span className="font-medium">₹{item.line_total}</span>
+                        <span className="shrink-0 font-medium">₹{item.line_total}</span>
                       </li>
                     ))}
                   </ul>
@@ -366,12 +441,12 @@ export function CartDrawer() {
               ))}
 
               {preview.budget_warning ? (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <p className="break-words rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   {toFriendlyMessage(preview.budget_warning)}
                 </p>
               ) : null}
               {preview.high_value_warning ? (
-                <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
+                <p className="break-words rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-950">
                   {toFriendlyMessage(
                     preview.high_value_warning,
                     "HIGH_VALUE_CONFIRMATION_REQUIRED",
@@ -379,7 +454,7 @@ export function CartDrawer() {
                 </p>
               ) : null}
               {preview.allergen_warning ? (
-                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-900">
+                <p className="break-words rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-900">
                   {toFriendlyMessage(
                     preview.allergen_warning,
                     "ALLERGEN_ACKNOWLEDGEMENT_REQUIRED",
@@ -390,8 +465,8 @@ export function CartDrawer() {
           ) : null}
         </div>
 
-        <div className="border-t border-orange-100 bg-white px-5 py-4 space-y-3">
-          <div className="flex items-center justify-between text-sm font-bold text-gray-900">
+        <div className="shrink-0 space-y-3 border-t border-orange-100 bg-white px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-4">
+          <div className="flex items-center justify-between text-base font-bold text-gray-900">
             <span>Grand total</span>
             <span>₹{step === "preview" && preview ? preview.grand_total : (cart?.grand_total ?? 0)}</span>
           </div>
@@ -401,7 +476,7 @@ export function CartDrawer() {
               type="button"
               disabled={isEmpty || busy}
               onClick={() => void runPreview()}
-              className="w-full rounded-xl bg-[#fc8019] py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
+              className="min-h-11 w-full rounded-xl bg-[#fc8019] py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
             >
               {busy ? "Preparing preview..." : "Review and order"}
             </button>
@@ -411,7 +486,7 @@ export function CartDrawer() {
                 type="button"
                 disabled={busy}
                 onClick={() => setStep("cart")}
-                className="flex-1 rounded-xl border border-gray-300 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                className="min-h-11 flex-1 rounded-xl border border-gray-300 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
               >
                 Back
               </button>
@@ -419,7 +494,7 @@ export function CartDrawer() {
                 type="button"
                 disabled={busy || !preview}
                 onClick={handleConfirmClick}
-                className="flex-[2] rounded-xl bg-[#fc8019] py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
+                className="min-h-11 flex-[2] rounded-xl bg-[#fc8019] py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
               >
                 {busy ? "Placing order..." : "Confirm"}
               </button>
@@ -429,31 +504,33 @@ export function CartDrawer() {
       </aside>
 
       {showConfirmModal && preview ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4">
           <div
+            ref={modalRef}
+            tabIndex={-1}
             role="alertdialog"
             aria-modal="true"
-            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl space-y-3"
+            className="max-h-[90dvh] w-full max-w-sm space-y-3 overflow-y-auto break-words rounded-2xl bg-white p-5 shadow-2xl outline-none"
           >
             <h3 className="text-base font-bold text-gray-900">Please confirm before ordering</h3>
             <p className="text-sm font-semibold text-gray-800">
               Server total: ₹{preview.grand_total}
             </p>
             {preview.requires_high_value_confirmation ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950">
+              <p className="break-words rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-950">
                 This order is above ₹2,000 (₹{preview.grand_total}). Click Proceed to explicitly confirm placing it.
               </p>
             ) : null}
             {preview.requires_allergen_acknowledgement ? (
-              <p className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-900">
+              <p className="break-words rounded-lg border border-red-200 bg-red-50 p-2.5 text-sm text-red-900">
                 We cannot confirm these dishes are free of: {preview.unverified_allergens.join(", ")}. Please check with the restaurant. Click Proceed only if you acknowledge this.
               </p>
             ) : null}
-            <div className="flex gap-2 pt-2">
+            <div className="flex flex-col gap-2 pt-2 min-[360px]:flex-row">
               <button
                 type="button"
                 onClick={() => setShowConfirmModal(false)}
-                className="flex-1 rounded-lg border border-gray-300 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                className="min-h-11 flex-1 rounded-lg border border-gray-300 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
               >
                 Cancel
               </button>
@@ -467,7 +544,7 @@ export function CartDrawer() {
                   setAcceptedAllergens(ua);
                   void submitPlaceOrder(hv, ua);
                 }}
-                className="flex-1 rounded-lg bg-[#fc8019] py-2 text-xs font-semibold text-white hover:bg-[#e06a0a] disabled:opacity-60"
+                className="min-h-11 flex-1 rounded-lg bg-[#fc8019] py-2.5 text-sm font-semibold text-white hover:bg-[#e06a0a] disabled:opacity-60"
               >
                 {busy ? "Placing..." : "Proceed"}
               </button>

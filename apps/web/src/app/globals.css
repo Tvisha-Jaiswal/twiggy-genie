@@ -6,6 +6,12 @@
   --color-brand-soft: #fff4eb;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 body {
   background-color: #fffaf5;
   color: #1f2937;

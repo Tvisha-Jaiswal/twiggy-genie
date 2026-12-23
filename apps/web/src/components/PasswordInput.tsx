@@ -44,7 +44,7 @@ export function PasswordInput({
         disabled={disabled}
         className={
           className ??
-          "w-full rounded-lg border border-gray-300 px-3 py-2 pr-10 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200 disabled:opacity-60"
+          "min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 pr-12 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200 disabled:opacity-60"
         }
       />
       <button
@@ -53,7 +53,7 @@ export function PasswordInput({
         aria-label={visible ? "Hide password" : "Show password"}
         aria-pressed={visible}
         disabled={disabled}
-        className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 transition hover:text-gray-800 focus:outline-none focus:text-[#e06a0a] disabled:opacity-50"
+        className="absolute inset-y-0 right-0 flex min-h-11 w-11 items-center justify-center text-gray-500 transition hover:text-gray-800 focus:outline-none focus:text-[#e06a0a] disabled:opacity-50"
       >
         {visible ? (
           <svg

@@ -94,7 +94,7 @@ export function ChangePasswordCard() {
   }
 
   return (
-    <div className="mt-6 rounded-2xl border border-orange-100 bg-white p-6 shadow-sm sm:p-8">
+    <div className="mt-6 min-w-0 rounded-2xl border border-orange-100 bg-white p-4 shadow-sm sm:p-8">
       <h2 className="text-lg font-bold text-gray-900">Change password</h2>
       <p className="mt-1 text-sm text-gray-600">
         Update your password. Other devices signed into your account will be logged out.
@@ -180,7 +180,7 @@ export function ChangePasswordCard() {
         <button
           type="submit"
           disabled={saving}
-          className="rounded-lg bg-[#fc8019] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
+          className="min-h-11 w-full rounded-lg bg-[#fc8019] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60 sm:w-auto"
         >
           {saving ? "Updating password..." : "Update password"}
         </button>

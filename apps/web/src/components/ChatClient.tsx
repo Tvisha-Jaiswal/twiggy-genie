@@ -506,25 +506,27 @@ export function ChatClient({
   }
 
   return (
-    <section className="flex h-[calc(100vh-10.5rem)] min-h-[480px] flex-col rounded-2xl border border-orange-100 bg-white shadow-sm">
-      <div className="flex items-center justify-between gap-2 border-b border-orange-100 px-4 py-3 sm:px-6">
-        <div>
-          <h1 className="text-lg font-bold text-gray-900">Twiggy&apos;s ordering assistant</h1>
-          <p className="text-xs text-gray-600">Delivering in {userCity}</p>
+    <section className="flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-sm">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-orange-100 px-3 py-2.5 sm:px-6 sm:py-3">
+        <div className="min-w-0">
+          <h1 className="truncate text-base font-bold text-gray-900 sm:text-lg">
+            Twiggy&apos;s ordering assistant
+          </h1>
+          <p className="truncate text-sm text-gray-600">Delivering in {userCity}</p>
         </div>
         {messages.length > 0 ? (
           <button
             type="button"
             disabled={isBusy}
             onClick={handleNewChat}
-            className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-800 transition hover:bg-orange-100 disabled:opacity-60"
+            className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-800 transition hover:bg-orange-100 disabled:opacity-60"
           >
             New chat
           </button>
         ) : null}
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
+      <div className="flex-1 min-h-0 min-w-0 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3 sm:px-6 sm:py-4">
         {messages.length === 0 ? (
           <div className="rounded-xl border border-dashed border-orange-200 bg-orange-50/50 p-5 text-sm text-gray-700">
             <p className="font-semibold text-gray-900">What would you like to eat today?</p>
@@ -545,7 +547,7 @@ export function ChatClient({
                   return (
                     <div
                       key={`${message.id}-text-${index}`}
-                      className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-[#fc8019] px-4 py-2.5 text-sm text-white"
+                      className="min-w-0 max-w-[90%] break-words whitespace-pre-wrap rounded-2xl bg-[#fc8019] px-4 py-2.5 text-sm text-white sm:max-w-[85%]"
                     >
                       {part.text}
                     </div>
@@ -609,11 +611,11 @@ export function ChatClient({
           });
 
           return (
-            <div key={message.id} className="flex flex-col items-start gap-2.5">
+            <div key={message.id} className="flex min-w-0 flex-col items-start gap-2.5">
               {textBlocks.map((block) => (
                 <div
                   key={block.key}
-                  className="max-w-[90%] rounded-2xl border border-gray-100 bg-gray-50 px-4 py-2.5 text-sm text-gray-900"
+                  className="min-w-0 max-w-full break-words rounded-2xl border border-gray-100 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 sm:max-w-[90%]"
                 >
                   <SafeMarkdown text={block.text} />
                 </div>
@@ -701,12 +703,12 @@ export function ChatClient({
         {showErrorBanner && error ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
+            className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
           >
-            <div>
+            <div className="min-w-0 break-words">
               <p>{getFriendlyChatError(error)}</p>
               {cartToolRanInFailedTurn ? (
-                <p className="mt-1 text-xs text-red-700">
+                <p className="mt-1 text-sm text-red-700">
                   A cart or order action already ran during this turn. Please check your cart and orders before trying again.
                 </p>
               ) : null}
@@ -716,7 +718,7 @@ export function ChatClient({
                 type="button"
                 onClick={handleRetry}
                 disabled={isBusy}
-                className="rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-semibold text-red-800 transition hover:bg-red-100 disabled:opacity-60"
+                className="inline-flex min-h-11 items-center rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-800 transition hover:bg-red-100 disabled:opacity-60"
               >
                 Retry
               </button>
@@ -729,20 +731,20 @@ export function ChatClient({
 
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2 border-t border-orange-100 px-4 py-3 sm:px-6"
+        className="flex shrink-0 items-center gap-2 border-t border-orange-100 bg-white px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-3"
       >
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask Genie for dishes, check your cart, or place an order..."
+          placeholder="Ask Genie for dishes..."
           disabled={isBusy}
-          className="flex-1 rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200 disabled:opacity-60"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-gray-300 px-3.5 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200 disabled:opacity-60"
         />
         <button
           type="submit"
           disabled={isBusy || !input.trim()}
-          className="rounded-xl bg-[#fc8019] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[#fc8019] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60 sm:px-5"
         >
           {isBusy ? "Sending..." : "Send"}
         </button>

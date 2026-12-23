@@ -306,10 +306,10 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
   const hasSavedCoords = user !== null && user.lat !== null && user.lng !== null;
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-10 space-y-5">
+    <main className="mx-auto w-full max-w-2xl space-y-5 px-3 py-5 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-4 sm:py-10">
       {missingAddress ? <AddressRequiredBanner showProfileLink={false} /> : null}
 
-      <div className="rounded-2xl border border-orange-100 bg-white p-6 shadow-sm sm:p-8">
+      <div className="min-w-0 rounded-2xl border border-orange-100 bg-white p-4 shadow-sm sm:p-8">
         <h1 className="text-2xl font-bold text-gray-900">Your profile</h1>
         <p className="mt-1 text-sm text-gray-600">
           Update your delivery city, address, diet, allergens, and default budget.
@@ -333,7 +333,7 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
                   required
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                 />
               </div>
 
@@ -348,7 +348,7 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
                   step={1}
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                   placeholder="No limit"
                 />
               </div>
@@ -363,14 +363,14 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                 placeholder="Enter your full delivery address"
               />
             </div>
 
-            <div className="rounded-xl border border-orange-100 bg-orange-50/40 p-4 space-y-2.5">
+            <div className="min-w-0 space-y-2.5 rounded-xl border border-orange-100 bg-orange-50/40 p-3.5 sm:p-4">
               <p className="text-sm font-medium text-gray-800">Location for delivery ETA</p>
-              <p className="text-xs leading-relaxed text-gray-600">
+              <p className="break-words text-sm leading-relaxed text-gray-600">
                 We only use your map coordinates to calculate more accurate delivery times from restaurants to you. Your browser will ask for permission only when you click the button below.
               </p>
               {hasSavedCoords &&
@@ -382,7 +382,7 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
               ).ok ? (
                 <div
                   role="alert"
-                  className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 space-y-2"
+                  className="space-y-2 break-words rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
                 >
                   <p>
                     {
@@ -400,27 +400,27 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
                     type="button"
                     disabled={locating}
                     onClick={() => void saveCoordinates(null)}
-                    className="rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                    className="inline-flex min-h-11 items-center rounded-lg border border-amber-400 bg-white px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
                   >
                     Clear location
                   </button>
                 </div>
               ) : null}
               {hasSavedCoords ? (
-                <p className="text-xs font-medium text-green-800">
+                <p className="break-words text-sm font-medium text-green-800">
                   Saved coordinates: {user.lat!.toFixed(4)}, {user.lng!.toFixed(4)}
                 </p>
               ) : (
-                <p className="text-xs text-gray-500">
+                <p className="text-sm text-gray-500">
                   No location saved yet — ETAs are currently estimated from the city centre.
                 </p>
               )}
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-col gap-2 pt-1 min-[360px]:flex-row min-[360px]:flex-wrap">
                 <button
                   type="button"
                   disabled={locating}
                   onClick={handleUseCurrentLocation}
-                  className="rounded-lg border border-[#fc8019] bg-white px-3 py-1.5 text-xs font-semibold text-[#e06a0a] transition hover:bg-orange-50 disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#fc8019] bg-white px-4 py-2 text-sm font-semibold text-[#e06a0a] transition hover:bg-orange-50 disabled:opacity-60"
                 >
                   {locating ? "Checking location..." : "Use my current location"}
                 </button>
@@ -429,19 +429,19 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
                     type="button"
                     disabled={locating}
                     onClick={() => void saveCoordinates(null)}
-                    className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
                   >
                     Clear location
                   </button>
                 ) : null}
               </div>
               {locationError ? (
-                <p role="alert" className="text-xs font-medium text-red-700">
+                <p role="alert" className="break-words text-sm font-medium text-red-700">
                   {locationError}
                 </p>
               ) : null}
               {locationMessage ? (
-                <p role="status" className="text-xs font-medium text-green-800">
+                <p role="status" className="break-words text-sm font-medium text-green-800">
                   {locationMessage}
                 </p>
               ) : null}
@@ -455,7 +455,7 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
                 id="diet"
                 value={diet}
                 onChange={(e) => setDiet(e.target.value as Diet)}
-                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
               >
                 {DIET_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -467,11 +467,11 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
 
             <div>
               <span className="block text-sm font-medium text-gray-800">Allergens</span>
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
                 {TRACKED_ALLERGENS.map((allergen) => (
                   <label
                     key={allergen.key}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:border-orange-300"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:border-orange-300"
                   >
                     <input
                       type="checkbox"
@@ -488,10 +488,10 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
                 aria-label="Other allergens"
                 value={customAllergens}
                 onChange={(e) => setCustomAllergens(e.target.value)}
-                className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                className="mt-2 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                 placeholder="Other allergies (comma-separated, e.g. sesame, mustard)"
               />
-              <p className="mt-2 rounded-lg border border-orange-100 bg-orange-50/70 px-3 py-2 text-xs leading-relaxed text-gray-700">
+              <p className="mt-2 break-words rounded-lg border border-orange-100 bg-orange-50/70 px-3 py-2 text-sm leading-relaxed text-gray-700">
                 {ALLERGEN_NOTE}
               </p>
             </div>
@@ -513,7 +513,7 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-[#fc8019] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
+              className="min-h-11 w-full rounded-lg bg-[#fc8019] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60 sm:w-auto"
             >
               {saving ? "Saving..." : "Save profile"}
             </button>

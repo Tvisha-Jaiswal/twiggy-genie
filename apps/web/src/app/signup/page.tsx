@@ -97,10 +97,10 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-dvh">
       <Navbar />
-      <main className="mx-auto max-w-lg px-4 py-10">
-        <div className="rounded-2xl border border-orange-100 bg-white p-6 shadow-sm sm:p-8">
+      <main className="mx-auto w-full max-w-lg px-3 py-6 sm:px-4 sm:py-10">
+        <div className="min-w-0 rounded-2xl border border-orange-100 bg-white p-5 shadow-sm sm:p-8">
           <h1 className="text-2xl font-bold text-gray-900">Create your account</h1>
           <p className="mt-1 text-sm text-gray-600">
             Save your city, diet, and allergens once so every search respects them.
@@ -119,7 +119,7 @@ export default function SignupPage() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                   placeholder="you@example.com"
                 />
               </div>
@@ -149,7 +149,7 @@ export default function SignupPage() {
                   required
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                   placeholder="Bengaluru"
                 />
               </div>
@@ -165,7 +165,7 @@ export default function SignupPage() {
                   step={1}
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                   placeholder="400"
                 />
               </div>
@@ -180,7 +180,7 @@ export default function SignupPage() {
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                 placeholder="12 MG Road, Bengaluru"
               />
             </div>
@@ -193,7 +193,7 @@ export default function SignupPage() {
                 id="diet"
                 value={diet}
                 onChange={(e) => setDiet(e.target.value as Diet)}
-                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
               >
                 {DIET_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -205,11 +205,11 @@ export default function SignupPage() {
 
             <div>
               <span className="block text-sm font-medium text-gray-800">Allergens</span>
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
                 {TRACKED_ALLERGENS.map((allergen) => (
                   <label
                     key={allergen.key}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:border-orange-300"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:border-orange-300"
                   >
                     <input
                       type="checkbox"
@@ -226,7 +226,7 @@ export default function SignupPage() {
                 aria-label="Other allergens"
                 value={customAllergens}
                 onChange={(e) => setCustomAllergens(e.target.value)}
-                className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                className="mt-2 min-h-11 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
                 placeholder="Other allergies (comma-separated, e.g. sesame, mustard)"
               />
               <p className="mt-2 text-xs leading-relaxed text-gray-600">{ALLERGEN_NOTE}</p>
@@ -243,7 +243,7 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#fc8019] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
+              className="min-h-11 w-full rounded-lg bg-[#fc8019] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#e06a0a] disabled:opacity-60"
             >
               {submitting ? "Creating account..." : "Sign up"}
             </button>
