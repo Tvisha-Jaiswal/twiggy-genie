@@ -42,6 +42,8 @@ export const publicUserSelect = {
 
 export interface AuthenticatedRequest extends Request {
   user?: PublicUser;
+  // Never logged, returned in responses, or exposed to error handlers.
+  tokenHash?: string;
 }
 
 export function toPublicUser(row: {
@@ -142,6 +144,11 @@ export const loginSchema = z.object({
   password: passwordSchema,
 });
 
+export const changePasswordSchema = z.object({
+  current_password: z.string().min(1, "Current password is required"),
+  new_password: passwordSchema,
+});
+
 export const evalTokenSchema = z.object({
   diet: dietSchema.default("nonveg"),
   allergens: z.array(z.string().trim().min(1)).default([]),
@@ -171,6 +178,30 @@ export const evalTokenRateLimiter = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: { error: "Too many eval token requests. Please try again later." },
+});
+
+export const changePasswordIpRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 15,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    error: "Too many password change attempts. Please try again later.",
+  },
+});
+
+export const changePasswordUserRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const authReq = req as AuthenticatedRequest;
+    return authReq.user?.id ? `user:${authReq.user.id}` : "unauthenticated";
+  },
+  message: {
+    error: "Too many password change attempts. Please try again later.",
+  },
 });
 
 export function extractBearerToken(headerValue: string | undefined): string | null {
@@ -215,6 +246,7 @@ export function createRequireAuth(
     }
 
     req.user = toPublicUser(record.user);
+    req.tokenHash = tokenHash;
     next();
   };
 }
@@ -367,3 +399,100 @@ export async function handleEvalToken(req: Request, res: Response): Promise<void
   const token = await issueTokenForUser(userRow.id);
   res.status(201).json({ token });
 }
+
+export interface ChangePasswordDeps {
+  getPasswordHash: (userId: string) => Promise<string | null>;
+  updatePasswordAndRevokeOtherTokens: (args: {
+    userId: string;
+    newPasswordHash: string;
+    currentTokenHash: string;
+  }) => Promise<number>;
+}
+
+export function createChangePasswordHandler(deps: ChangePasswordDeps) {
+  return async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    if (!req.user || !req.tokenHash) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const parsed = changePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        code: "VALIDATION_ERROR",
+        error:
+          parsed.error.issues[0]?.message ??
+          "Invalid change password payload",
+      });
+      return;
+    }
+
+    const { current_password, new_password } = parsed.data;
+    const storedHash = await deps.getPasswordHash(req.user.id);
+    if (!storedHash) {
+      res.status(403).json({
+        code: "INVALID_CURRENT_PASSWORD",
+        error: "Current password is incorrect",
+      });
+      return;
+    }
+
+    const matchesCurrent = await verifyPassword(current_password, storedHash);
+    if (!matchesCurrent) {
+      res.status(403).json({
+        code: "INVALID_CURRENT_PASSWORD",
+        error: "Current password is incorrect",
+      });
+      return;
+    }
+
+    if (new_password === current_password) {
+      res.status(400).json({
+        code: "SAME_PASSWORD",
+        error: "New password must be different from your current password",
+      });
+      return;
+    }
+
+    const newPasswordHash = await hashPassword(new_password);
+    const revokedCount = await deps.updatePasswordAndRevokeOtherTokens({
+      userId: req.user.id,
+      newPasswordHash,
+      currentTokenHash: req.tokenHash,
+    });
+
+    res.json({
+      ok: true,
+      revoked_other_tokens: revokedCount,
+    });
+  };
+}
+
+export const handleChangePassword = createChangePasswordHandler({
+  async getPasswordHash(userId) {
+    const row = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { password_hash: true },
+    });
+    return row?.password_hash ?? null;
+  },
+  async updatePasswordAndRevokeOtherTokens({
+    userId,
+    newPasswordHash,
+    currentTokenHash,
+  }) {
+    return prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { password_hash: newPasswordHash },
+      });
+      const deleted = await tx.token.deleteMany({
+        where: {
+          user_id: userId,
+          token_hash: { not: currentTokenHash },
+        },
+      });
+      return deleted.count;
+    });
+  },
+});

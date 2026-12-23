@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { callBackend } from "./backend";
+import { rejectCrossSiteIfNeeded } from "./csrf";
 import {
+  changePasswordPayloadSchema,
   loginPayloadSchema,
   profileUpdatePayloadSchema,
   sanitizeUser,
@@ -229,4 +231,70 @@ export async function handleUpdateProfileRequest(
   }
 
   return NextResponse.json({ user }, { status: 200 });
+}
+
+export async function handleChangePasswordRequest(
+  request: Request,
+  deps: RouteHandlerDeps = {},
+): Promise<NextResponse> {
+  const csrfBlocked = rejectCrossSiteIfNeeded(request);
+  if (csrfBlocked) {
+    return csrfBlocked;
+  }
+
+  const token = getSessionTokenFromRequest(request);
+  if (!token) {
+    return errorResponse(401, "UNAUTHORIZED", "Please log in to continue.");
+  }
+
+  const body = await readJsonBody(request);
+  const parsed = changePasswordPayloadSchema.safeParse(body);
+  if (!parsed.success) {
+    return errorResponse(
+      400,
+      "VALIDATION_ERROR",
+      parsed.error.issues[0]?.message ?? "Please check your password details and try again.",
+    );
+  }
+
+  if (parsed.data.new_password === parsed.data.current_password) {
+    return errorResponse(
+      400,
+      "SAME_PASSWORD",
+      "New password must be different from your current password.",
+    );
+  }
+
+  const result = await callBackend<{
+    ok?: unknown;
+    revoked_other_tokens?: unknown;
+  }>("/api/auth/change-password", {
+    method: "POST",
+    body: parsed.data,
+    token,
+    fetchImpl: deps.fetchImpl,
+    backendUrl: deps.backendUrl,
+    timeoutMs: deps.timeoutMs,
+  });
+
+  if (!result.ok) {
+    const res = errorResponse(result.status, result.error.code, result.error.message);
+    // Only clear the session cookie when the bearer token itself is rejected (401),
+    // never on 403 INVALID_CURRENT_PASSWORD or 400 SAME_PASSWORD.
+    if (result.status === 401) {
+      clearSessionCookie(res, deps.nodeEnv);
+    }
+    return res;
+  }
+
+  const revoked =
+    typeof result.data.revoked_other_tokens === "number" &&
+    Number.isFinite(result.data.revoked_other_tokens)
+      ? result.data.revoked_other_tokens
+      : 0;
+
+  return NextResponse.json(
+    { ok: true, revoked_other_tokens: revoked },
+    { status: 200 },
+  );
 }

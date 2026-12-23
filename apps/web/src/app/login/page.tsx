@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Navbar } from "@/components/Navbar";
+import { PasswordInput } from "@/components/PasswordInput";
 import { WakingUpNotice } from "@/components/WakingUpNotice";
 
 export default function LoginPage() {
@@ -84,15 +85,13 @@ export default function LoginPage() {
               <label htmlFor="password" className="block text-sm font-medium text-gray-800">
                 Password
               </label>
-              <input
+              <PasswordInput
                 id="password"
-                type="password"
                 required
                 minLength={8}
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#fc8019] focus:outline-none focus:ring-2 focus:ring-orange-200"
+                onChange={setPassword}
                 placeholder="At least 8 characters"
               />
             </div>

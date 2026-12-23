@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AddressRequiredBanner } from "@/components/AddressRequiredBanner";
 import { AppShell } from "@/components/AppShell";
 import { useCart } from "@/components/CartContext";
+import { ChangePasswordCard } from "@/components/ChangePasswordCard";
 import { WakingUpNotice } from "@/components/WakingUpNotice";
 import { toFriendlyMessage } from "@/lib/friendly-messages";
 import { validateLocationNearCity, type Coordinates } from "@/lib/location";
@@ -519,6 +520,8 @@ function ProfileContent({ onUserLoaded }: { onUserLoaded: (user: UserProfile) =>
           </form>
         )}
       </div>
+
+      {!loading && user && !user.is_test_user ? <ChangePasswordCard /> : null}
     </main>
   );
 }

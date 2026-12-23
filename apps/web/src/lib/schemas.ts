@@ -59,6 +59,11 @@ export const loginPayloadSchema = z.object({
   password: passwordSchema,
 });
 
+export const changePasswordPayloadSchema = z.object({
+  current_password: z.string().min(1, "Current password is required"),
+  new_password: passwordSchema,
+});
+
 export const profileUpdatePayloadSchema = z
   .object({
     city: z.string().trim().min(1, "City cannot be empty").optional(),

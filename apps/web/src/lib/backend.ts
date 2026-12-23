@@ -36,6 +36,12 @@ export function toCleanBackendError(status: number, path: string): CleanApiError
       message: "Your session has expired. Please log in again.",
     };
   }
+  if (status === 403 && path.includes("/auth/change-password")) {
+    return {
+      code: "INVALID_CURRENT_PASSWORD",
+      message: "Current password is incorrect.",
+    };
+  }
   if (status === 404) {
     return {
       code: "NOT_FOUND",

@@ -1,6 +1,9 @@
 import express from "express";
 import {
+  changePasswordIpRateLimiter,
+  changePasswordUserRateLimiter,
   evalTokenRateLimiter,
+  handleChangePassword,
   handleEvalToken,
   handleLogin,
   handleSignup,
@@ -44,6 +47,13 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.post("/api/auth/signup", signupRateLimiter, handleSignup);
   app.post("/api/auth/login", loginRateLimiter, handleLogin);
+  app.post(
+    "/api/auth/change-password",
+    changePasswordIpRateLimiter,
+    requireAuth,
+    changePasswordUserRateLimiter,
+    handleChangePassword,
+  );
   app.post("/api/eval/token", evalTokenRateLimiter, handleEvalToken);
 
   app.get("/api/profile", requireAuth, handleGetProfile);
