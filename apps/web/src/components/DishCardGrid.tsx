@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import { getCartDishQuantity } from "@/lib/cart-types";
+import type { SearchMatchType } from "@/lib/dish-card-filter";
+import { toFriendlyMessage } from "@/lib/friendly-messages";
 import { useCart } from "./CartContext";
 import { DishImage } from "./DishImage";
+import { EtaEstimateNote } from "./EtaEstimateNote";
 
 export interface DisplayDish {
   dish_id: string;
@@ -13,10 +16,16 @@ export interface DisplayDish {
   veg_type: string;
   price: number;
   eta_minutes?: number;
+  rating?: number;
+  restaurant_rating?: number;
+  jain_friendly?: boolean;
   spice_level?: number;
   allergens?: string[];
   cuisine?: string;
   image_url?: string | null;
+  match_type?: SearchMatchType;
+  over_budget?: boolean;
+  budget_limit?: number;
   allowed_for_profile?: boolean;
   safety_reasons?: string[];
 }
@@ -51,18 +60,22 @@ function VegDot({ vegType }: { vegType: string }) {
 
 export function DishCardGrid({
   dishes,
+  heading,
   unverifiedWarning,
 }: {
   dishes: DisplayDish[];
+  heading?: string | null;
   unverifiedWarning?: string | null;
 }) {
-  const { cart, addItem, updateItem } = useCart();
+  const { cart, hasLocation, addItem, updateItem } = useCart();
   const [busyDishId, setBusyDishId] = useState<string | null>(null);
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
 
   if (dishes.length === 0) {
     return null;
   }
+
+  const showsAnyEta = dishes.some((d) => typeof d.eta_minutes === "number");
 
   async function handleAdd(dishId: string) {
     setBusyDishId(dishId);
@@ -75,7 +88,7 @@ export function DishCardGrid({
     if (!res.ok) {
       setCardErrors((prev) => ({
         ...prev,
-        [dishId]: res.message ?? "Could not add this dish.",
+        [dishId]: toFriendlyMessage(res.message, res.code),
       }));
     }
     setBusyDishId(null);
@@ -92,7 +105,7 @@ export function DishCardGrid({
     if (!res.ok) {
       setCardErrors((prev) => ({
         ...prev,
-        [dishId]: res.message ?? "Could not update quantity.",
+        [dishId]: toFriendlyMessage(res.message, res.code),
       }));
     }
     setBusyDishId(null);
@@ -100,9 +113,13 @@ export function DishCardGrid({
 
   return (
     <div className="w-full space-y-2">
+      {heading ? (
+        <p className="text-xs font-semibold text-gray-600">{heading}</p>
+      ) : null}
+      {showsAnyEta && !hasLocation ? <EtaEstimateNote /> : null}
       {unverifiedWarning ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          {unverifiedWarning}
+          {toFriendlyMessage(unverifiedWarning)}
         </div>
       ) : null}
 
@@ -135,12 +152,37 @@ export function DishCardGrid({
                     {dish.restaurant_name}
                   </p>
                 </div>
-                <span className="shrink-0 text-sm font-bold text-gray-900">
+                <span
+                  className={`shrink-0 text-sm font-bold ${
+                    dish.over_budget ? "text-[#e06a0a]" : "text-gray-900"
+                  }`}
+                >
                   ₹{dish.price}
                 </span>
               </div>
 
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-gray-600">
+                {typeof dish.rating === "number" ? (
+                  <span
+                    aria-label={`Dish rating ${dish.rating.toFixed(1)}`}
+                    className="rounded-full bg-green-50 px-2 py-0.5 font-semibold text-green-800"
+                  >
+                    ★ {dish.rating.toFixed(1)}
+                  </span>
+                ) : null}
+                {typeof dish.restaurant_rating === "number" ? (
+                  <span
+                    aria-label={`Restaurant rating ${dish.restaurant_rating.toFixed(1)}`}
+                    className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-700"
+                  >
+                    Rest. ★ {dish.restaurant_rating.toFixed(1)}
+                  </span>
+                ) : null}
+                {dish.over_budget ? (
+                  <span className="rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 font-semibold text-[#c25400]">
+                    Over your limit
+                  </span>
+                ) : null}
                 {typeof dish.eta_minutes === "number" ? (
                   <span className="rounded-full bg-orange-50 px-2 py-0.5 font-medium text-orange-800">
                     {dish.eta_minutes} min

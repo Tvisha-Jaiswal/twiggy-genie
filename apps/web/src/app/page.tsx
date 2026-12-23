@@ -43,11 +43,13 @@ export default async function HomePage() {
     redirect("/login");
   }
 
+  const hasLocation = user.lat !== null && user.lng !== null;
+
   return (
-    <AppShell userEmail={user.email}>
+    <AppShell userEmail={user.email} hasLocation={hasLocation}>
       <main className="mx-auto max-w-4xl px-4 py-5 space-y-4">
         {!user.address?.trim() ? <AddressRequiredBanner /> : null}
-        <ChatClient userCity={user.city} />
+        <ChatClient userId={user.id} userCity={user.city} />
       </main>
     </AppShell>
   );

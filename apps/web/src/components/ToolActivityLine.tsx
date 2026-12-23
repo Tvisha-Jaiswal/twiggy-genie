@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toFriendlyMessage } from "@/lib/friendly-messages";
 import {
   groupConsecutiveToolCalls,
   type ActivityItemInput,
@@ -87,11 +88,18 @@ export function ToolActivityLine({ items }: { items: ActivityItemInput[] }) {
                     {badgeLabel}
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11px] text-gray-600">{item.summary}</p>
+                <p className="mt-0.5 text-[11px] text-gray-600">
+                  {item.badge === "blocked" ? toFriendlyMessage(item.summary) : item.summary}
+                </p>
                 <details className="mt-1 text-[10px] text-gray-500">
                   <summary className="cursor-pointer select-none hover:text-gray-700">
                     Details
                   </summary>
+                  {item.badge === "blocked" ? (
+                    <p className="mt-1 text-[10px] text-red-700">
+                      {toFriendlyMessage(item.summary)}
+                    </p>
+                  ) : null}
                   <pre className="mt-1 max-h-36 overflow-auto rounded bg-gray-50 p-2 font-mono text-[10px] text-gray-700">
                     {JSON.stringify(redactSensitive(item.details), null, 2)}
                   </pre>

@@ -3,8 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import {
+  shouldOpenProceedModal,
+  toFriendlyMessage,
+} from "@/lib/friendly-messages";
 import { useCart } from "./CartContext";
 import { DishImage } from "./DishImage";
+import { EtaEstimateNote } from "./EtaEstimateNote";
 import { WakingUpNotice } from "./WakingUpNotice";
 
 interface PreviewResponse {
@@ -39,6 +44,8 @@ export function CartDrawer() {
   const router = useRouter();
   const {
     cart,
+    hasLocation,
+    locationVersion,
     drawerOpen,
     closeDrawer,
     updateItem,
@@ -69,6 +76,15 @@ export function CartDrawer() {
     }
   }, [drawerOpen]);
 
+  // If the user updates/clears their location, clear stale preview ETAs and re-fetch cart.
+  useEffect(() => {
+    if (locationVersion > 0) {
+      setPreview(null);
+      setStep("cart");
+      void refreshCart();
+    }
+  }, [locationVersion, refreshCart]);
+
   useEffect(() => {
     if (!busy) {
       setWakingUp(false);
@@ -94,7 +110,7 @@ export function CartDrawer() {
       };
       if (!response.ok) {
         setErrorCode(data.error?.code ?? null);
-        setError(data.error?.message ?? "Could not prepare your order preview.");
+        setError(toFriendlyMessage(data.error?.message, data.error?.code));
         return;
       }
       setPreview(data);
@@ -142,7 +158,7 @@ export function CartDrawer() {
           return;
         }
         setErrorCode(code);
-        setError(data.error?.message ?? "Could not place your order.");
+        setError(toFriendlyMessage(data.error?.message, code));
         return;
       }
 
@@ -160,11 +176,13 @@ export function CartDrawer() {
 
   function handleConfirmClick() {
     if (!preview) return;
-    const needsModal =
-      (preview.requires_high_value_confirmation && !acceptedHighValue) ||
-      (preview.requires_allergen_acknowledgement && !acceptedAllergens);
-
-    if (needsModal) {
+    if (
+      shouldOpenProceedModal(preview) &&
+      !(
+        (!preview.requires_high_value_confirmation || acceptedHighValue) &&
+        (!preview.requires_allergen_acknowledgement || acceptedAllergens)
+      )
+    ) {
       setShowConfirmModal(true);
       return;
     }
@@ -202,6 +220,7 @@ export function CartDrawer() {
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           <WakingUpNotice visible={wakingUp} />
+          {!hasLocation && !isEmpty ? <EtaEstimateNote /> : null}
 
           {error ? (
             <div
@@ -348,17 +367,23 @@ export function CartDrawer() {
 
               {preview.budget_warning ? (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  {preview.budget_warning}
+                  {toFriendlyMessage(preview.budget_warning)}
                 </p>
               ) : null}
               {preview.high_value_warning ? (
                 <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
-                  {preview.high_value_warning}
+                  {toFriendlyMessage(
+                    preview.high_value_warning,
+                    "HIGH_VALUE_CONFIRMATION_REQUIRED",
+                  )}
                 </p>
               ) : null}
               {preview.allergen_warning ? (
                 <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-900">
-                  {preview.allergen_warning}
+                  {toFriendlyMessage(
+                    preview.allergen_warning,
+                    "ALLERGEN_ACKNOWLEDGEMENT_REQUIRED",
+                  )}
                 </p>
               ) : null}
             </div>

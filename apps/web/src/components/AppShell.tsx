@@ -7,13 +7,15 @@ import { Navbar } from "./Navbar";
 
 export function AppShell({
   userEmail,
+  hasLocation = false,
   children,
 }: {
   userEmail?: string;
+  hasLocation?: boolean;
   children: ReactNode;
 }) {
   return (
-    <CartProvider>
+    <CartProvider initialHasLocation={hasLocation}>
       <div className="min-h-screen">
         <Navbar userEmail={userEmail} showCart={Boolean(userEmail)} />
         {children}

@@ -121,11 +121,27 @@ function trimSearchResult(payload: Record<string, unknown>) {
         veg_type: r.veg_type,
         price: r.price,
         eta_minutes: r.eta_minutes,
+        ...(typeof r.rating === "number" ? { rating: r.rating } : {}),
+        ...(typeof r.restaurant_rating === "number"
+          ? { restaurant_rating: r.restaurant_rating }
+          : {}),
+        ...(typeof r.jain_friendly === "boolean"
+          ? { jain_friendly: r.jain_friendly }
+          : {}),
         ...(r.spice_level !== undefined ? { spice_level: r.spice_level } : {}),
         ...(Array.isArray(r.allergens) ? { allergens: r.allergens } : {}),
         ...(r.cuisine !== undefined ? { cuisine: r.cuisine } : {}),
         ...(r.image_url !== undefined
           ? { image_url: sanitizeHttpsImageUrl(r.image_url) }
+          : {}),
+        ...(r.match_type === "dish" ||
+        r.match_type === "cuisine" ||
+        r.match_type === "restaurant"
+          ? { match_type: r.match_type }
+          : {}),
+        ...(r.over_budget === true ? { over_budget: true } : {}),
+        ...(typeof r.budget_limit === "number" && Number.isFinite(r.budget_limit)
+          ? { budget_limit: r.budget_limit }
           : {}),
       };
     });
@@ -136,6 +152,36 @@ function trimSearchResult(payload: Record<string, unknown>) {
       ? payload.unverified_allergens
       : [],
     warning: typeof payload.warning === "string" ? payload.warning : null,
+    ...(payload.relaxed_price === true ? { relaxed_price: true } : {}),
+    ...(typeof payload.budget_limit === "number" && Number.isFinite(payload.budget_limit)
+      ? { budget_limit: payload.budget_limit }
+      : {}),
+    ...(typeof payload.query === "string" && payload.query.trim()
+      ? { query: payload.query.trim() }
+      : {}),
+    ...(payload.no_match === true ? { no_match: true } : {}),
+    ...(typeof payload.no_match_query === "string" && payload.no_match_query.trim()
+      ? { no_match_query: payload.no_match_query.trim() }
+      : {}),
+    ...(Array.isArray(payload.no_match_alternatives)
+      ? { no_match_alternatives: payload.no_match_alternatives.slice(0, 3) }
+      : {}),
+    ...(payload.related_alternatives === true ? { related_alternatives: true } : {}),
+    ...(payload.intent_mapped === true ? { intent_mapped: true } : {}),
+    ...(typeof payload.intent_label === "string" && payload.intent_label.trim()
+      ? { intent_label: payload.intent_label.trim() }
+      : {}),
+    ...(typeof payload.intent_cuisine === "string" && payload.intent_cuisine.trim()
+      ? { intent_cuisine: payload.intent_cuisine.trim() }
+      : {}),
+    ...(typeof payload.intent_heading === "string" && payload.intent_heading.trim()
+      ? { intent_heading: payload.intent_heading.trim() }
+      : {}),
+    ...(typeof payload.original_query === "string" && payload.original_query.trim()
+      ? { original_query: payload.original_query.trim() }
+      : {}),
+    ...(typeof payload.note === "string" ? { note: payload.note } : {}),
+    ...(payload.search_limit_reached === true ? { search_limit_reached: true } : {}),
     results,
   };
 }

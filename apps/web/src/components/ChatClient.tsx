@@ -1,11 +1,33 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, getToolName, isToolUIPart } from "ai";
+import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  clearChatHistory,
+  getChatStorageKey,
+  loadChatHistory,
+  saveChatHistory,
+} from "@/lib/chat-storage";
+import {
+  extractPreviewSummaryFromOutput,
+  parseConfirmFlagsMetadata,
+  type ConfirmationFlag,
+  type PreviewSummary,
+} from "@/lib/confirmation-gate";
+import {
+  selectDishGridsForTurn,
+  type AssistantToolOutputItem,
+} from "@/lib/dish-card-filter";
+import { toFriendlyMessage } from "@/lib/friendly-messages";
+import { detectRequestedDietFromText } from "@/lib/present-dishes";
 import type { ActivityItemInput } from "@/lib/tool-dedup";
 import { useCart } from "./CartContext";
 import { DishCardGrid, type DisplayDish } from "./DishCardGrid";
+import {
+  getConfirmationCardStatus,
+  OrderConfirmCard,
+} from "./OrderConfirmCard";
 import { SafeMarkdown } from "./SafeMarkdown";
 import { ToolActivityLine } from "./ToolActivityLine";
 import { WakingUpNotice } from "./WakingUpNotice";
@@ -21,6 +43,7 @@ function getFriendlyToolInfo(
   const friendlyNames: Record<string, string> = {
     search_restaurants: "Searched dishes",
     get_menu: "Checked menu",
+    present_dishes: "Picked dishes",
     add_to_cart: "Updated cart",
     view_cart: "Checked cart",
     preview_order: "Prepared your bill",
@@ -60,13 +83,54 @@ function getFriendlyToolInfo(
       };
     }
 
-    if (toolName === "search_restaurants") {
+    if (toolName === "present_dishes") {
+      if (record.already_presented === true) {
+        return {
+          badge: "done",
+          label: baseLabel,
+          summary: `${baseLabel} (already shown)`,
+        };
+      }
       const count = typeof record.count === "number" ? record.count : 0;
-      const warn = typeof record.warning === "string" ? ", allergy warning" : "";
       return {
         badge: "done",
         label: baseLabel,
-        summary: `${baseLabel} (${count} found${warn})`,
+        summary: `${baseLabel} (${count} shown)`,
+      };
+    }
+
+    if (toolName === "search_restaurants") {
+      if (record.search_limit_reached === true) {
+        return {
+          badge: "done",
+          label: baseLabel,
+          summary: `${baseLabel} (search limit reached)`,
+        };
+      }
+      if (record.no_match === true) {
+        return {
+          badge: "done",
+          label: baseLabel,
+          summary: `${baseLabel} (no direct match)`,
+        };
+      }
+      if (record.intent_mapped === true) {
+        const count = typeof record.count === "number" ? record.count : 0;
+        const label =
+          typeof record.intent_label === "string" ? record.intent_label : "related";
+        return {
+          badge: "done",
+          label: baseLabel,
+          summary: `${baseLabel} (${count} ${label} options)`,
+        };
+      }
+      const count = typeof record.count === "number" ? record.count : 0;
+      const warn = typeof record.warning === "string" ? ", allergy warning" : "";
+      const relaxed = record.relaxed_price === true ? ", over limit" : "";
+      return {
+        badge: "done",
+        label: baseLabel,
+        summary: `${baseLabel} (${count} found${relaxed}${warn})`,
       };
     }
 
@@ -149,88 +213,24 @@ function getFriendlyToolInfo(
   return { badge: "done", label: baseLabel, summary: baseLabel };
 }
 
-function extractDishesFromToolOutput(
-  toolName: string,
-  output: unknown,
-): { dishes: DisplayDish[]; warning: string | null } | null {
-  if (typeof output !== "object" || output === null) {
-    return null;
+function getUserTextBeforeIndex(messages: readonly UIMessage[], index: number): string {
+  for (let i = index - 1; i >= 0; i--) {
+    const msg = messages[i];
+    if (msg.role !== "user") continue;
+    const text = msg.parts
+      .filter((p): p is { type: "text"; text: string } => p.type === "text" && typeof p.text === "string")
+      .map((p) => p.text)
+      .join(" ")
+      .trim();
+    if (text) return text;
   }
-  const record = output as Record<string, unknown>;
-  if ("error" in record && record.error) {
-    return null;
-  }
-
-  if (toolName === "search_restaurants" && Array.isArray(record.results)) {
-    const dishes: DisplayDish[] = record.results.map((item) => {
-      const r = item as Record<string, unknown>;
-      return {
-        dish_id: String(r.dish_id ?? ""),
-        restaurant_id: String(r.restaurant_id ?? ""),
-        name: String(r.name ?? ""),
-        restaurant_name: String(r.restaurant_name ?? ""),
-        veg_type: String(r.veg_type ?? "veg"),
-        price: Number(r.price ?? 0),
-        eta_minutes: typeof r.eta_minutes === "number" ? r.eta_minutes : undefined,
-        spice_level: typeof r.spice_level === "number" ? r.spice_level : undefined,
-        allergens: Array.isArray(r.allergens)
-          ? (r.allergens as string[])
-          : undefined,
-        cuisine: typeof r.cuisine === "string" ? r.cuisine : undefined,
-        image_url: typeof r.image_url === "string" ? r.image_url : null,
-      };
-    });
-    return {
-      dishes: dishes.filter((d) => d.dish_id && d.name),
-      warning: typeof record.warning === "string" ? record.warning : null,
-    };
-  }
-
-  if (toolName === "get_menu" && Array.isArray(record.dishes)) {
-    const rest = (record.restaurant ?? {}) as Record<string, unknown>;
-    const restName = String(rest.name ?? "Restaurant");
-    const restCuisine = typeof rest.cuisine === "string" ? rest.cuisine : undefined;
-
-    const dishes: DisplayDish[] = record.dishes.map((item) => {
-      const d = item as Record<string, unknown>;
-      return {
-        dish_id: String(d.dish_id ?? ""),
-        restaurant_id: String(d.restaurant_id ?? rest.id ?? ""),
-        name: String(d.name ?? ""),
-        restaurant_name: restName,
-        veg_type: String(d.veg_type ?? "veg"),
-        price: Number(d.price ?? 0),
-        spice_level: typeof d.spice_level === "number" ? d.spice_level : undefined,
-        allergens: Array.isArray(d.allergens)
-          ? (d.allergens as string[])
-          : undefined,
-        cuisine: restCuisine,
-        image_url: typeof d.image_url === "string" ? d.image_url : null,
-        allowed_for_profile:
-          typeof d.allowed_for_profile === "boolean"
-            ? d.allowed_for_profile
-            : undefined,
-        safety_reasons: Array.isArray(d.safety_reasons)
-          ? (d.safety_reasons as string[])
-          : undefined,
-      };
-    });
-    return {
-      dishes: dishes.filter((d) => d.dish_id && d.name),
-      warning:
-        typeof record.allergen_warning === "string"
-          ? record.allergen_warning
-          : null,
-    };
-  }
-
-  return null;
+  return "";
 }
 
 function getFriendlyChatError(error: Error): string {
   const raw = error.message;
-  if (/429|busy|rate limit|quota/i.test(raw)) {
-    return "Genie is busy, try again in a moment";
+  if (/429|500|503|busy|rate limit|quota|overloaded/i.test(raw)) {
+    return "Genie is busy right now. Please try again in a moment.";
   }
   if (/timed?\s*out|timeout|aborted/i.test(raw)) {
     return "The request timed out. Please try again.";
@@ -239,29 +239,150 @@ function getFriendlyChatError(error: Error): string {
     return "The ordering server is waking up or temporarily unavailable. Please try again in a moment.";
   }
   try {
-    const parsed = JSON.parse(raw) as { error?: { message?: string } };
+    const parsed = JSON.parse(raw) as { error?: { code?: string; message?: string } };
     if (typeof parsed.error?.message === "string") {
-      return parsed.error.message;
+      return toFriendlyMessage(parsed.error.message, parsed.error.code);
     }
   } catch {
     // Plain message fallback.
   }
-  return "Something went wrong while talking to Genie. Please try again.";
+  return toFriendlyMessage(raw, undefined);
 }
 
-export function ChatClient({ userCity }: { userCity: string }) {
+export function ChatClient({
+  userId,
+  userCity,
+}: {
+  userId: string;
+  userCity: string;
+}) {
   const { refreshCart } = useCart();
-  const transport = useMemo(() => new DefaultChatTransport({ api: "/api/chat" }), []);
-  const { messages, sendMessage, regenerate, status, error, clearError } = useChat({
+  const storageKey = useMemo(() => getChatStorageKey(userId), [userId]);
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport({
+        api: "/api/chat",
+        body: { userCity },
+      }),
+    [userCity],
+  );
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    regenerate,
+    status,
+    error,
+    clearError,
+  } = useChat({
     transport,
   });
 
+  const [hydrated, setHydrated] = useState(false);
   const [input, setInput] = useState("");
   const [wakingUp, setWakingUp] = useState(false);
+  const [cancelledPreviewIds, setCancelledPreviewIds] = useState<Set<string>>(() => new Set());
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const seenCartRefreshIds = useRef<Set<string>>(new Set());
 
   const isBusy = status === "submitted" || status === "streaming";
+
+  const latestPreviewInfo = useMemo(() => {
+    let latestId: string | null = null;
+    let latestMsgIndex = -1;
+    let latestSummary: PreviewSummary | null = null;
+
+    messages.forEach((msg, msgIdx) => {
+      if (msg.role !== "assistant") return;
+      for (const part of msg.parts) {
+        if (!isToolUIPart(part) || part.state !== "output-available") continue;
+        if (getToolName(part) !== "preview_order") continue;
+        const summary = extractPreviewSummaryFromOutput(part.output);
+        if (summary) {
+          latestId = summary.confirmation_id;
+          latestMsgIndex = msgIdx;
+          latestSummary = summary;
+        }
+      }
+    });
+
+    return { latestId, latestMsgIndex, latestSummary };
+  }, [messages]);
+
+  // Periodically update clock only while a flagged preview card may still be active.
+  useEffect(() => {
+    if (!latestPreviewInfo.latestSummary) {
+      return;
+    }
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [latestPreviewInfo.latestSummary]);
+
+  async function handleConfirmCardProceed(
+    confirmationId: string,
+    flags: ConfirmationFlag[],
+  ) {
+    if (isBusy) return;
+    if (error) clearError();
+    await sendMessage({
+      text: "Proceed with order",
+      metadata: {
+        action: "confirm_flags",
+        confirmation_id: confirmationId,
+        flags,
+      },
+    });
+  }
+
+  async function handleConfirmCardCancel(confirmationId: string) {
+    if (isBusy) return;
+    setCancelledPreviewIds((prev) => {
+      const next = new Set(prev);
+      next.add(confirmationId);
+      return next;
+    });
+    if (error) clearError();
+    await sendMessage({
+      text: "Cancel this order",
+    });
+  }
+
+  // Restore saved chat history (including tool outputs used by the confirmation gate).
+  useEffect(() => {
+    const saved = loadChatHistory<UIMessage>(storageKey);
+    if (saved.length > 0) {
+      // Seed seen tool call IDs so restoring history doesn't trigger extra cart fetches.
+      for (const msg of saved) {
+        for (let idx = 0; idx < msg.parts.length; idx++) {
+          const part = msg.parts[idx];
+          if (isToolUIPart(part)) {
+            const key = `${msg.id}:${idx}:${(part as { toolCallId?: string }).toolCallId ?? ""}`;
+            seenCartRefreshIds.current.add(key);
+          }
+        }
+      }
+      setMessages(saved);
+    }
+    setHydrated(true);
+  }, [storageKey, setMessages]);
+
+  // Persist up to the last 40 messages defensively whenever messages change.
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    saveChatHistory(storageKey, messages);
+  }, [hydrated, storageKey, messages]);
+
+  function handleNewChat() {
+    if (isBusy) return;
+    clearChatHistory(storageKey);
+    seenCartRefreshIds.current.clear();
+    if (error) clearError();
+    setMessages([]);
+    setInput("");
+  }
 
   useEffect(() => {
     if (status !== "submitted") {
@@ -300,6 +421,48 @@ export function ChatClient({ userCity }: { userCity: string }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, status]);
+
+  const latestTurnHasCardsOrFallback = useMemo(() => {
+    let lastUserIndex = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") {
+        lastUserIndex = i;
+        break;
+      }
+    }
+    for (let i = lastUserIndex + 1; i < messages.length; i++) {
+      const msg = messages[i];
+      if (msg.role !== "assistant") continue;
+      if (
+        msg.parts.some(
+          (p) =>
+            p.type === "text" &&
+            typeof (p as unknown as { id?: unknown }).id === "string" &&
+            (p as unknown as { id: string }).id.startsWith("fallback-"),
+        )
+      ) {
+        return true;
+      }
+      const toolOutputs: AssistantToolOutputItem[] = [];
+      for (const part of msg.parts) {
+        if (isToolUIPart(part) && part.state === "output-available") {
+          toolOutputs.push({
+            toolName: getToolName(part),
+            input: "input" in part ? part.input : undefined,
+            output: part.output,
+          });
+        }
+      }
+      const prevUserText = getUserTextBeforeIndex(messages, i);
+      const requestedDiet = detectRequestedDietFromText(prevUserText);
+      if (selectDishGridsForTurn(toolOutputs, requestedDiet, msg.id, prevUserText).length > 0) {
+        return true;
+      }
+    }
+    return false;
+  }, [messages]);
+
+  const showErrorBanner = Boolean(error) && !latestTurnHasCardsOrFallback;
 
   const cartToolRanInFailedTurn = useMemo(() => {
     if (!error) return false;
@@ -344,9 +507,21 @@ export function ChatClient({ userCity }: { userCity: string }) {
 
   return (
     <section className="flex h-[calc(100vh-10.5rem)] min-h-[480px] flex-col rounded-2xl border border-orange-100 bg-white shadow-sm">
-      <div className="border-b border-orange-100 px-4 py-3 sm:px-6">
-        <h1 className="text-lg font-bold text-gray-900">Twiggy&apos;s ordering assistant</h1>
-        <p className="text-xs text-gray-600">Delivering in {userCity}</p>
+      <div className="flex items-center justify-between gap-2 border-b border-orange-100 px-4 py-3 sm:px-6">
+        <div>
+          <h1 className="text-lg font-bold text-gray-900">Twiggy&apos;s ordering assistant</h1>
+          <p className="text-xs text-gray-600">Delivering in {userCity}</p>
+        </div>
+        {messages.length > 0 ? (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={handleNewChat}
+            className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-800 transition hover:bg-orange-100 disabled:opacity-60"
+          >
+            New chat
+          </button>
+        ) : null}
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
@@ -359,7 +534,7 @@ export function ChatClient({ userCity }: { userCity: string }) {
           </div>
         ) : null}
 
-        {messages.map((message) => {
+        {messages.map((message, msgIndex) => {
           const isUser = message.role === "user";
 
           if (isUser) {
@@ -381,11 +556,7 @@ export function ChatClient({ userCity }: { userCity: string }) {
           }
 
           const activityItems: ActivityItemInput[] = [];
-          const dishGrids: Array<{
-            key: string;
-            dishes: DisplayDish[];
-            warning: string | null;
-          }> = [];
+          const toolOutputs: AssistantToolOutputItem[] = [];
           const textBlocks: Array<{ key: string; text: string }> = [];
 
           message.parts.forEach((part, index) => {
@@ -396,6 +567,7 @@ export function ChatClient({ userCity }: { userCity: string }) {
             if (isToolUIPart(part)) {
               const toolName = getToolName(part);
               const output = part.state === "output-available" ? part.output : undefined;
+              const toolInput = "input" in part ? part.input : undefined;
               const info = getFriendlyToolInfo(toolName, part.state, output);
               activityItems.push({
                 toolName,
@@ -404,21 +576,35 @@ export function ChatClient({ userCity }: { userCity: string }) {
                 badge: info.badge,
                 details: {
                   tool: toolName,
-                  input: "input" in part ? part.input : undefined,
+                  input: toolInput,
                   output,
                 },
               });
 
               if (part.state === "output-available") {
-                const extracted = extractDishesFromToolOutput(toolName, output);
-                if (extracted && extracted.dishes.length > 0) {
-                  dishGrids.push({
-                    key: `${message.id}-grid-${index}`,
-                    dishes: extracted.dishes,
-                    warning: extracted.warning,
-                  });
-                }
+                toolOutputs.push({ toolName, input: toolInput, output });
               }
+            }
+          });
+
+          const prevUserText = getUserTextBeforeIndex(messages, msgIndex);
+          const requestedDiet = detectRequestedDietFromText(prevUserText);
+          const dishGrids = selectDishGridsForTurn(
+            toolOutputs,
+            requestedDiet,
+            message.id,
+            prevUserText,
+          );
+
+          const confirmCards: Array<{ key: string; preview: PreviewSummary }> = [];
+          toolOutputs.forEach((to, idx) => {
+            if (to.toolName !== "preview_order") return;
+            const summary = extractPreviewSummaryFromOutput(to.output);
+            if (summary && summary.required_flags.length > 0) {
+              confirmCards.push({
+                key: `${message.id}-confirm-${idx}-${summary.confirmation_id}`,
+                preview: summary,
+              });
             }
           });
 
@@ -436,10 +622,74 @@ export function ChatClient({ userCity }: { userCity: string }) {
               {dishGrids.map((grid) => (
                 <DishCardGrid
                   key={grid.key}
-                  dishes={grid.dishes}
+                  dishes={grid.dishes as DisplayDish[]}
+                  heading={grid.heading}
                   unverifiedWarning={grid.warning}
                 />
               ))}
+
+              {confirmCards.map(({ key, preview }) => {
+                const isLatestPreview =
+                  preview.confirmation_id === latestPreviewInfo.latestId;
+                let wasCancelled = cancelledPreviewIds.has(preview.confirmation_id);
+                let wasConfirmedOrPlaced = false;
+
+                for (let j = msgIndex + 1; j < messages.length; j++) {
+                  const later = messages[j];
+                  if (later.role === "user") {
+                    const laterText = later.parts
+                      .filter(
+                        (p): p is { type: "text"; text: string } =>
+                          p.type === "text" && typeof p.text === "string",
+                      )
+                      .map((p) => p.text)
+                      .join(" ");
+                    if (/\bcancel\s+this\s+order\b|\bcancel\s+order\b/i.test(laterText)) {
+                      wasCancelled = true;
+                    }
+                    const meta = parseConfirmFlagsMetadata(
+                      (later as { metadata?: unknown }).metadata,
+                    );
+                    if (meta && meta.confirmation_id === preview.confirmation_id) {
+                      wasConfirmedOrPlaced = true;
+                    }
+                  } else if (later.role === "assistant") {
+                    for (const p of later.parts) {
+                      if (
+                        isToolUIPart(p) &&
+                        p.state === "output-available" &&
+                        getToolName(p) === "place_order" &&
+                        !(
+                          typeof p.output === "object" &&
+                          p.output !== null &&
+                          "error" in (p.output as Record<string, unknown>)
+                        )
+                      ) {
+                        wasConfirmedOrPlaced = true;
+                      }
+                    }
+                  }
+                }
+
+                const cardStatus = getConfirmationCardStatus({
+                  preview,
+                  isLatestPreview,
+                  wasCancelled,
+                  wasConfirmedOrPlaced,
+                  nowMs,
+                });
+
+                return (
+                  <OrderConfirmCard
+                    key={key}
+                    preview={preview}
+                    status={cardStatus}
+                    disabled={isBusy}
+                    onCancel={() => void handleConfirmCardCancel(preview.confirmation_id)}
+                    onProceed={(id, flags) => void handleConfirmCardProceed(id, flags)}
+                  />
+                );
+              })}
 
               <ToolActivityLine items={activityItems} />
             </div>
@@ -448,7 +698,7 @@ export function ChatClient({ userCity }: { userCity: string }) {
 
         <WakingUpNotice visible={wakingUp} />
 
-        {error ? (
+        {showErrorBanner && error ? (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"

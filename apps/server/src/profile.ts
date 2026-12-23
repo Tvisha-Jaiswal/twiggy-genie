@@ -7,6 +7,7 @@ import {
   type AuthenticatedRequest,
 } from "./auth.js";
 import { prisma } from "./db.js";
+import { averageCoordinates } from "./geo.js";
 
 export const updateProfileSchema = z
   .object({
@@ -52,7 +53,51 @@ export async function handleGetProfile(
     return;
   }
 
-  res.json({ user: req.user });
+  const cityCoords = await prisma.restaurant.findMany({
+    where: {
+      city: { equals: req.user.city, mode: "insensitive" },
+    },
+    select: {
+      lat: true,
+      lng: true,
+    },
+  });
+
+  const cityCentre = averageCoordinates(cityCoords);
+
+  res.json({
+    user: req.user,
+    city_centre: cityCentre,
+  });
+}
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export function buildProfileUpdateData(
+  currentCity: string,
+  data: UpdateProfileInput,
+) {
+  const cityChanged =
+    data.city !== undefined &&
+    data.city.trim().toLowerCase() !== currentCity.trim().toLowerCase();
+  const providedNewValidCoords =
+    typeof data.lat === "number" && typeof data.lng === "number";
+
+  const shouldClearCoords = cityChanged && !providedNewValidCoords;
+
+  return {
+    ...(data.city !== undefined ? { city: data.city } : {}),
+    ...(data.address !== undefined ? { address: data.address } : {}),
+    ...(shouldClearCoords
+      ? { lat: null, lng: null }
+      : {
+          ...(data.lat !== undefined ? { lat: data.lat } : {}),
+          ...(data.lng !== undefined ? { lng: data.lng } : {}),
+        }),
+    ...(data.diet !== undefined ? { diet: data.diet } : {}),
+    ...(data.allergens !== undefined ? { allergens: data.allergens } : {}),
+    ...(data.budget !== undefined ? { budget: data.budget } : {}),
+  };
 }
 
 export async function handleUpdateProfile(
@@ -73,18 +118,9 @@ export async function handleUpdateProfile(
     return;
   }
 
-  const data = parsed.data;
   const updated = await prisma.user.update({
     where: { id: req.user.id },
-    data: {
-      ...(data.city !== undefined ? { city: data.city } : {}),
-      ...(data.address !== undefined ? { address: data.address } : {}),
-      ...(data.lat !== undefined ? { lat: data.lat } : {}),
-      ...(data.lng !== undefined ? { lng: data.lng } : {}),
-      ...(data.diet !== undefined ? { diet: data.diet } : {}),
-      ...(data.allergens !== undefined ? { allergens: data.allergens } : {}),
-      ...(data.budget !== undefined ? { budget: data.budget } : {}),
-    },
+    data: buildProfileUpdateData(req.user.city, parsed.data),
     select: publicUserSelect,
   });
 

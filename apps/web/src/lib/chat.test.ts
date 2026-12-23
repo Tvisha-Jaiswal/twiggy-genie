@@ -136,20 +136,7 @@ describe("yes-gate (confirmation-gate)", () => {
     );
   });
 
-  it("allows confirm_high_value and acknowledge_unverified_allergens only when mentioned right before yes", () => {
-    // Merely stating ₹2,200 without mentioning the high-value / >₹2,000 issue is blocked.
-    const noIssueWarning: GateMessageLike[] = [
-      makePreviewMessage("conf_0", "Total is ₹2,200. Confirm?"),
-      { role: "user", parts: [{ type: "text", text: "yes" }] },
-    ];
-    assert.deepEqual(
-      checkPlaceOrderGate({
-        messages: noIssueWarning,
-        args: { confirmation_id: "conf_0", confirm_high_value: true },
-      }),
-      { allowed: false, code: "CONFIRMATION_REQUIRED", message: CONFIRM_FIRST_MESSAGE },
-    );
-
+  it("blocks typed 'yes'/'haan' from unlocking confirm_high_value or acknowledge_unverified_allergens", () => {
     const highValuePreview: GateMessageLike[] = [
       makePreviewMessage(
         "conf_1",
@@ -157,21 +144,12 @@ describe("yes-gate (confirmation-gate)", () => {
       ),
       { role: "user", parts: [{ type: "text", text: "yes" }] },
     ];
-    // High value mentioned -> allowed
-    assert.deepEqual(
+    assert.equal(
       checkPlaceOrderGate({
         messages: highValuePreview,
         args: { confirmation_id: "conf_1", confirm_high_value: true },
-      }),
-      { allowed: true },
-    );
-    // Allergen NOT mentioned -> blocked
-    assert.deepEqual(
-      checkPlaceOrderGate({
-        messages: highValuePreview,
-        args: { confirmation_id: "conf_1", acknowledge_unverified_allergens: true },
-      }),
-      { allowed: false, code: "CONFIRMATION_REQUIRED", message: CONFIRM_FIRST_MESSAGE },
+      }).allowed,
+      false,
     );
 
     const allergenPreview: GateMessageLike[] = [
@@ -181,20 +159,12 @@ describe("yes-gate (confirmation-gate)", () => {
       ),
       { role: "user", parts: [{ type: "text", text: "haan" }] },
     ];
-    assert.deepEqual(
+    assert.equal(
       checkPlaceOrderGate({
         messages: allergenPreview,
         args: { confirmation_id: "conf_2", acknowledge_unverified_allergens: true },
-      }),
-      { allowed: true },
-    );
-    // High value NOT mentioned -> blocked
-    assert.deepEqual(
-      checkPlaceOrderGate({
-        messages: allergenPreview,
-        args: { confirmation_id: "conf_2", confirm_high_value: true },
-      }),
-      { allowed: false, code: "CONFIRMATION_REQUIRED", message: CONFIRM_FIRST_MESSAGE },
+      }).allowed,
+      false,
     );
   });
 });
@@ -212,6 +182,7 @@ describe("trimToolResult", () => {
       eta_minutes: 20 + i,
       rating: 4.5,
       extra_field: "drop me",
+      match_type: "dish",
     }));
 
     const trimmed = trimToolResult("search_restaurants", {
@@ -235,8 +206,10 @@ describe("trimToolResult", () => {
     assert.deepEqual(Object.keys(trimmed.results[0]).sort(), [
       "dish_id",
       "eta_minutes",
+      "match_type",
       "name",
       "price",
+      "rating",
       "restaurant_id",
       "restaurant_name",
       "veg_type",

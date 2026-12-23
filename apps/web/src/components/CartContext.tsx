@@ -13,6 +13,7 @@ import {
   getTotalCartItemCount,
   type CartResponse,
 } from "@/lib/cart-types";
+import { toFriendlyMessage } from "@/lib/friendly-messages";
 
 export interface CartActionResult {
   ok: boolean;
@@ -25,6 +26,10 @@ interface CartContextValue {
   itemCount: number;
   loading: boolean;
   drawerOpen: boolean;
+  hasLocation: boolean;
+  locationVersion: number;
+  setHasLocation: (value: boolean) => void;
+  notifyLocationChanged: (hasLocation: boolean) => Promise<void>;
   openDrawer: () => void;
   closeDrawer: () => void;
   refreshCart: () => Promise<void>;
@@ -35,10 +40,22 @@ interface CartContextValue {
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-export function CartProvider({ children }: { children: ReactNode }) {
+export function CartProvider({
+  children,
+  initialHasLocation = false,
+}: {
+  children: ReactNode;
+  initialHasLocation?: boolean;
+}) {
   const [cart, setCart] = useState<CartResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [hasLocation, setHasLocation] = useState(initialHasLocation);
+  const [locationVersion, setLocationVersion] = useState(0);
+
+  useEffect(() => {
+    setHasLocation(initialHasLocation);
+  }, [initialHasLocation]);
 
   const refreshCart = useCallback(async () => {
     setLoading(true);
@@ -63,6 +80,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     void refreshCart();
   }, [refreshCart]);
 
+  const notifyLocationChanged = useCallback(
+    async (nextHasLocation: boolean) => {
+      setHasLocation(nextHasLocation);
+      setLocationVersion((v) => v + 1);
+      await refreshCart();
+    },
+    [refreshCart],
+  );
+
   const mutateCart = useCallback(
     async (url: string, init: RequestInit): Promise<CartActionResult> => {
       try {
@@ -75,8 +101,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return {
             ok: false,
             code: data.error?.code,
-            message:
-              data.error?.message ?? "Could not update your cart. Please try again.",
+            message: toFriendlyMessage(
+              data.error?.message,
+              data.error?.code,
+            ),
           };
         }
 
@@ -135,6 +163,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
       itemCount,
       loading,
       drawerOpen,
+      hasLocation,
+      locationVersion,
+      setHasLocation,
+      notifyLocationChanged,
       openDrawer: () => {
         setDrawerOpen(true);
         void refreshCart();
@@ -145,7 +177,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
       updateItem,
       removeItem,
     }),
-    [cart, itemCount, loading, drawerOpen, refreshCart, addItem, updateItem, removeItem],
+    [
+      cart,
+      itemCount,
+      loading,
+      drawerOpen,
+      hasLocation,
+      locationVersion,
+      notifyLocationChanged,
+      refreshCart,
+      addItem,
+      updateItem,
+      removeItem,
+    ],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

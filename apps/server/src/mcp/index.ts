@@ -81,6 +81,7 @@ const searchRestaurantsOutputSchema = z.object({
       distance_km: z.number(),
       eta_minutes: z.number(),
       image_url: z.string().nullable(),
+      match_type: z.enum(["dish", "cuisine", "restaurant"]),
     }),
   ),
 });

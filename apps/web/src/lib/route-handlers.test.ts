@@ -133,10 +133,32 @@ describe("Next.js auth and profile route handlers", () => {
       fetchImpl: async (_url, init) => {
         const headers = init?.headers as Record<string, string>;
         assert.equal(headers.Authorization, "Bearer tok_abc");
-        return makeJsonResponse({ user: fakeUser });
+        return makeJsonResponse({
+          user: fakeUser,
+          city_centre: { lat: 19.076, lng: 72.8777 },
+        });
       },
     });
     assert.equal(getRes.status, 200);
+    const getBody = (await getRes.json()) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(getBody).sort(), ["city_centre", "user"]);
+    assert.deepEqual(getBody.city_centre, { lat: 19.076, lng: 72.8777 });
+
+    const okPutReq = new Request("http://localhost:3000/api/profile", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: `${SESSION_COOKIE_NAME}=tok_abc`,
+      },
+      body: JSON.stringify({ address: "12 MG Road" }),
+    });
+    const okPutRes = await handleUpdateProfileRequest(okPutReq, {
+      backendUrl: "https://backend.example.com",
+      fetchImpl: async () => makeJsonResponse({ user: fakeUser }),
+    });
+    assert.equal(okPutRes.status, 200);
+    const okPutBody = (await okPutRes.json()) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(okPutBody), ["user"]);
 
     const putReq = new Request("http://localhost:3000/api/profile", {
       method: "PUT",

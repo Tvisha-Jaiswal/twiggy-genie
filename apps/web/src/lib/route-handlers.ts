@@ -138,13 +138,16 @@ export async function handleGetProfileRequest(
     return errorResponse(401, "UNAUTHORIZED", "Please log in to continue.");
   }
 
-  const result = await callBackend<{ user?: unknown }>("/api/profile", {
-    method: "GET",
-    token,
-    fetchImpl: deps.fetchImpl,
-    backendUrl: deps.backendUrl,
-    timeoutMs: deps.timeoutMs,
-  });
+  const result = await callBackend<{ user?: unknown; city_centre?: unknown }>(
+    "/api/profile",
+    {
+      method: "GET",
+      token,
+      fetchImpl: deps.fetchImpl,
+      backendUrl: deps.backendUrl,
+      timeoutMs: deps.timeoutMs,
+    },
+  );
 
   if (!result.ok) {
     const res = errorResponse(result.status, result.error.code, result.error.message);
@@ -163,7 +166,21 @@ export async function handleGetProfileRequest(
     );
   }
 
-  return NextResponse.json({ user }, { status: 200 });
+  const rawCentre = result.data.city_centre;
+  const city_centre =
+    typeof rawCentre === "object" &&
+    rawCentre !== null &&
+    typeof (rawCentre as { lat?: unknown }).lat === "number" &&
+    Number.isFinite((rawCentre as { lat: number }).lat) &&
+    typeof (rawCentre as { lng?: unknown }).lng === "number" &&
+    Number.isFinite((rawCentre as { lng: number }).lng)
+      ? {
+          lat: (rawCentre as { lat: number }).lat,
+          lng: (rawCentre as { lng: number }).lng,
+        }
+      : null;
+
+  return NextResponse.json({ user, city_centre }, { status: 200 });
 }
 
 export async function handleUpdateProfileRequest(

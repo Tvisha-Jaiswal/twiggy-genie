@@ -8,6 +8,7 @@ const EARTH_RADIUS_KM = 6371;
 export const ROAD_DISTANCE_FACTOR = 1.3;
 // Assumption: average delivery travel time per km of road distance.
 export const MINUTES_PER_KM = 3;
+export const MAX_CITY_DISTANCE_KM = 50;
 
 function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
@@ -56,4 +57,24 @@ export function calculateEtaMinutes(
 ): number {
   const roadDistanceKm = haversineKm(from, to) * ROAD_DISTANCE_FACTOR;
   return Math.ceil(prepMinutes + roadDistanceKm * MINUTES_PER_KM);
+}
+
+/**
+ * Returns the saved user coordinates only if they are within MAX_CITY_DISTANCE_KM
+ * of the city centre; otherwise falls back to the city centre.
+ */
+export function resolveEffectiveUserCoords(
+  savedCoords: Coordinates | null,
+  cityCentre: Coordinates | null,
+): Coordinates | null {
+  if (!savedCoords) {
+    return cityCentre;
+  }
+  if (!cityCentre) {
+    return savedCoords;
+  }
+  if (haversineKm(savedCoords, cityCentre) > MAX_CITY_DISTANCE_KM) {
+    return cityCentre;
+  }
+  return savedCoords;
 }

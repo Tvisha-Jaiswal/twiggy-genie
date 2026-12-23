@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { toFriendlyMessage } from "@/lib/friendly-messages";
 import { WakingUpNotice } from "./WakingUpNotice";
 
 const ACTIVE_STATUS_STEPS = [
@@ -124,11 +125,11 @@ export function OrdersClient() {
         }
         const data = (await response.json()) as {
           orders?: OrderRecord[];
-          error?: { message?: string };
+          error?: { code?: string; message?: string };
         };
         if (!response.ok || !Array.isArray(data.orders)) {
           if (!silent) {
-            setError(data.error?.message ?? "Could not load your orders.");
+            setError(toFriendlyMessage(data.error?.message, data.error?.code));
           }
           return;
         }
@@ -184,10 +185,10 @@ export function OrdersClient() {
         method: "POST",
       });
       const data = (await response.json()) as {
-        error?: { message?: string };
+        error?: { code?: string; message?: string };
       };
       if (!response.ok) {
-        setError(data.error?.message ?? "Could not cancel this order.");
+        setError(toFriendlyMessage(data.error?.message, data.error?.code));
         return;
       }
       await loadOrders(true);

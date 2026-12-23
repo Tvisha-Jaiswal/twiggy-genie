@@ -389,4 +389,88 @@ describe("search response limits and closed restaurants", () => {
     assert.equal(params.lat, 18.5204);
     assert.equal(params.lng, 73.8567);
   });
+
+  it("ranks dish matches before cuisine and restaurant-only matches even with >20 higher-rated restaurant matches", () => {
+    const dishes: SearchDishRow[] = Array.from({ length: 25 }, (_, i) =>
+      makeDishRow({
+        id: `D_REST_${String(i + 1).padStart(2, "0")}`,
+        name: `Plain Idli ${i + 1}`,
+        rating: 5.0,
+        restaurant: {
+          id: `R_REST_${i + 1}`,
+          name: `Royal Biryani House ${i + 1}`,
+          city: "Bengaluru",
+          cuisine: "South Indian",
+          lat: 12.9716,
+          lng: 77.5946,
+          rating: 5.0,
+          open_hours: "10:00-23:00",
+          is_open: true,
+          price_band: 2,
+        },
+      }),
+    );
+
+    // One cuisine-only match (rating 4.9)
+    dishes.push(
+      makeDishRow({
+        id: "D_CUISINE_1",
+        name: "Raita Bowl",
+        rating: 4.9,
+        restaurant: {
+          id: "R_CUISINE_1",
+          name: "Spice Corner",
+          city: "Bengaluru",
+          cuisine: "Biryani",
+          lat: 12.9716,
+          lng: 77.5946,
+          rating: 4.8,
+          open_hours: "10:00-23:00",
+          is_open: true,
+          price_band: 2,
+        },
+      }),
+    );
+
+    // One dish-name match with lower rating (3.5) — must still appear FIRST!
+    dishes.push(
+      makeDishRow({
+        id: "D_DISH_1",
+        name: "Veg Dum Biryani",
+        rating: 3.5,
+        restaurant: {
+          id: "R_DISH_1",
+          name: "Tiffin Co",
+          city: "Bengaluru",
+          cuisine: "North Indian",
+          lat: 12.9716,
+          lng: 77.5946,
+          rating: 4.0,
+          open_hours: "10:00-23:00",
+          is_open: true,
+          price_band: 2,
+        },
+      }),
+    );
+
+    const parsed = searchQuerySchema.parse({ q: "biryani" });
+    const params = resolveEffectiveSearchParams(defaultProfile, parsed);
+    const response = buildSearchResponse(
+      dishes,
+      [{ lat: 12.9716, lng: 77.5946 }],
+      params,
+      new Date("2026-12-21T06:30:00Z"),
+    );
+
+    assert.equal(response.count, 20);
+    assert.equal(response.results[0].dish_id, "D_DISH_1");
+    assert.equal(response.results[0].match_type, "dish");
+    assert.equal(response.results[1].dish_id, "D_CUISINE_1");
+    assert.equal(response.results[1].match_type, "cuisine");
+    assert.equal(response.results[2].match_type, "restaurant");
+    assert.equal(
+      response.results.slice(2).every((r) => r.match_type === "restaurant"),
+      true,
+    );
+  });
 });

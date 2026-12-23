@@ -13,19 +13,26 @@ export const EXPLICIT_YES_PHRASES = new Set([
   "ha",
 ]);
 
+export type ConfirmationFlag = "high_value" | "unverified_allergens";
+
+export interface ConfirmFlagsMetadata {
+  action: "confirm_flags";
+  confirmation_id: string;
+  flags: ConfirmationFlag[];
+}
+
 const REJECT_WORD_PATTERN = /(?:^|[^\w])(but|wait|change|instead|no|don't)(?:$|[^\w])/i;
 
-const HIGH_VALUE_MENTION_PATTERN =
-  /(?:2,?000|high[- ]value|confirm_high_value|above\s+₹?\s*2,?000|over\s+₹?\s*2,?000|exceeds?\s+₹?\s*2,?000)/i;
-
-const UNVERIFIED_ALLERGEN_MENTION_PATTERN =
-  /(?:unverified|cannot\s+confirm|can't\s+confirm|free\s+of|acknowledge_unverified_allergens|check\s+with\s+the\s+restaurant|allergen(?:s)?|allerg(?:y|ies))/i;
+const HIGH_VALUE_THRESHOLD = 2000;
 
 export const CONFIRM_FIRST_MESSAGE = "Ask the user to confirm first.";
+export const CONFIRM_CARD_REQUIRED_MESSAGE =
+  "Please use the confirmation card below and click 'Proceed with order' to confirm this order.";
 
 export interface GateMessageLike {
   role: string;
   content?: unknown;
+  metadata?: unknown;
   parts?: Array<Record<string, unknown>>;
 }
 
@@ -39,11 +46,24 @@ export type GateDecision =
   | { allowed: true }
   | { allowed: false; code: "CONFIRMATION_REQUIRED"; message: string };
 
-function deny(): GateDecision {
+export interface PreviewSummary {
+  confirmation_id: string;
+  expires_at: string | null;
+  grand_total: number;
+  restaurant_count: number;
+  eta_minutes_list: Array<{ restaurant_name: string; eta_minutes: number }>;
+  delivery_address: string | null;
+  unverified_allergens: string[];
+  requires_high_value: boolean;
+  requires_allergens: boolean;
+  required_flags: ConfirmationFlag[];
+}
+
+function deny(message: string = CONFIRM_FIRST_MESSAGE): GateDecision {
   return {
     allowed: false,
     code: "CONFIRMATION_REQUIRED",
-    message: CONFIRM_FIRST_MESSAGE,
+    message,
   };
 }
 
@@ -100,6 +120,46 @@ export function isExplicitYes(text: string): boolean {
   return EXPLICIT_YES_PHRASES.has(normalized);
 }
 
+export function parseConfirmFlagsMetadata(
+  raw: unknown,
+): ConfirmFlagsMetadata | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (record.action !== "confirm_flags") {
+    return null;
+  }
+
+  const confirmationId =
+    typeof record.confirmation_id === "string"
+      ? record.confirmation_id.trim()
+      : "";
+  if (!confirmationId) {
+    return null;
+  }
+
+  if (!Array.isArray(record.flags)) {
+    return null;
+  }
+
+  const validFlags: ConfirmationFlag[] = [];
+  for (const item of record.flags) {
+    if (item === "high_value" || item === "unverified_allergens") {
+      if (!validFlags.includes(item)) {
+        validFlags.push(item);
+      }
+    }
+  }
+
+  return {
+    action: "confirm_flags",
+    confirmation_id: confirmationId,
+    flags: validFlags,
+  };
+}
+
 function unwrapOutputObject(raw: unknown): Record<string, unknown> | null {
   if (typeof raw === "string") {
     try {
@@ -152,23 +212,107 @@ function unwrapOutputObject(raw: unknown): Record<string, unknown> | null {
   return record;
 }
 
-function extractConfirmationIdFromPreviewOutput(raw: unknown): string | null {
+export function extractPreviewSummaryFromOutput(
+  raw: unknown,
+): PreviewSummary | null {
   const obj = unwrapOutputObject(raw);
-  if (!obj) {
+  if (!obj || ("error" in obj && obj.error)) {
     return null;
   }
-  const id = obj.confirmation_id;
-  return typeof id === "string" && id.trim().length > 0 ? id.trim() : null;
+
+  const id =
+    typeof obj.confirmation_id === "string" ? obj.confirmation_id.trim() : "";
+  if (!id) {
+    return null;
+  }
+
+  const grandTotal =
+    typeof obj.grand_total === "number" && Number.isFinite(obj.grand_total)
+      ? obj.grand_total
+      : typeof obj.total === "number" && Number.isFinite(obj.total)
+        ? obj.total
+        : 0;
+
+  const restaurantsRaw = Array.isArray(obj.restaurants) ? obj.restaurants : [];
+  const etaList: Array<{ restaurant_name: string; eta_minutes: number }> = [];
+  for (const entry of restaurantsRaw) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const group = entry as Record<string, unknown>;
+    const rest =
+      typeof group.restaurant === "object" && group.restaurant !== null
+        ? (group.restaurant as Record<string, unknown>)
+        : {};
+    const name =
+      typeof rest.name === "string" && rest.name.trim()
+        ? rest.name.trim()
+        : "Restaurant";
+    const eta =
+      typeof group.eta_minutes === "number" && Number.isFinite(group.eta_minutes)
+        ? group.eta_minutes
+        : null;
+    if (eta !== null) {
+      etaList.push({ restaurant_name: name, eta_minutes: eta });
+    }
+  }
+
+  const restaurantCount =
+    typeof obj.restaurant_count === "number" &&
+    Number.isFinite(obj.restaurant_count)
+      ? obj.restaurant_count
+      : restaurantsRaw.length;
+
+  const unverifiedAllergens = Array.isArray(obj.unverified_allergens)
+    ? obj.unverified_allergens.filter(
+        (a): a is string => typeof a === "string" && a.trim().length > 0,
+      )
+    : [];
+
+  const requiresHighValue =
+    obj.requires_high_value_confirmation === true ||
+    grandTotal > HIGH_VALUE_THRESHOLD;
+  const requiresAllergens =
+    obj.requires_allergen_acknowledgement === true ||
+    unverifiedAllergens.length > 0;
+
+  const requiredFlags: ConfirmationFlag[] = [];
+  if (requiresHighValue) {
+    requiredFlags.push("high_value");
+  }
+  if (requiresAllergens) {
+    requiredFlags.push("unverified_allergens");
+  }
+
+  return {
+    confirmation_id: id,
+    expires_at:
+      typeof obj.expires_at === "string" && obj.expires_at.trim()
+        ? obj.expires_at.trim()
+        : null,
+    grand_total: grandTotal,
+    restaurant_count: restaurantCount,
+    eta_minutes_list: etaList,
+    delivery_address:
+      typeof obj.delivery_address === "string" && obj.delivery_address.trim()
+        ? obj.delivery_address.trim()
+        : null,
+    unverified_allergens: unverifiedAllergens,
+    requires_high_value: requiresHighValue,
+    requires_allergens: requiresAllergens,
+    required_flags: requiredFlags,
+  };
 }
 
-function extractPreviewIdsFromMessage(message: GateMessageLike): string[] {
-  const ids: string[] = [];
+function extractPreviewsFromMessage(
+  message: GateMessageLike,
+): PreviewSummary[] {
+  const summaries: PreviewSummary[] = [];
 
   if (Array.isArray(message.parts)) {
     for (const part of message.parts) {
       const type = typeof part.type === "string" ? part.type : "";
       const toolName = typeof part.toolName === "string" ? part.toolName : "";
-      const isPreviewTool = type === "tool-preview_order" || toolName === "preview_order";
+      const isPreviewTool =
+        type === "tool-preview_order" || toolName === "preview_order";
       if (!isPreviewTool) {
         continue;
       }
@@ -177,9 +321,9 @@ function extractPreviewIdsFromMessage(message: GateMessageLike): string[] {
         part.output !== undefined
           ? part.output
           : (part as { result?: unknown }).result;
-      const id = extractConfirmationIdFromPreviewOutput(rawOutput);
-      if (id) {
-        ids.push(id);
+      const summary = extractPreviewSummaryFromOutput(rawOutput);
+      if (summary) {
+        summaries.push(summary);
       }
     }
   }
@@ -191,30 +335,50 @@ function extractPreviewIdsFromMessage(message: GateMessageLike): string[] {
       if (part.type === "tool-result" && part.toolName === "preview_order") {
         const rawOutput =
           part.output !== undefined ? part.output : part.result;
-        const id = extractConfirmationIdFromPreviewOutput(rawOutput);
-        if (id) {
-          ids.push(id);
+        const summary = extractPreviewSummaryFromOutput(rawOutput);
+        if (summary) {
+          summaries.push(summary);
         }
       }
     }
   }
 
-  return ids;
+  return summaries;
 }
 
-export function assistantMentionedHighValue(text: string): boolean {
-  return HIGH_VALUE_MENTION_PATTERN.test(text);
+export function isPreviewExpired(
+  expiresAt: string | null,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!expiresAt) {
+    return true;
+  }
+  const expiryMs = Date.parse(expiresAt);
+  if (Number.isNaN(expiryMs)) {
+    return true;
+  }
+  return nowMs >= expiryMs;
 }
 
-export function assistantMentionedUnverifiedAllergens(text: string): boolean {
-  return UNVERIFIED_ALLERGEN_MENTION_PATTERN.test(text);
+function isCancelOrderMessage(text: string): boolean {
+  return /\bcancel\s+this\s+order\b|\bcancel\s+order\b/i.test(text.trim());
 }
 
+/**
+ * Checks whether place_order is allowed to execute.
+ * - Normal orders (no flags required): require a typed explicit yes and matching confirmation_id
+ *   from a preview_order strictly BEFORE the latest user message.
+ * - Flagged orders (grand_total > 2000, unverified allergens present, or either flag true in args):
+ *   a typed "yes" is NEVER sufficient. Requires the latest user message to be a structured
+ *   metadata action { action: "confirm_flags", confirmation_id, flags } matching the latest
+ *   preview's confirmation_id and containing every required flag.
+ */
 export function checkPlaceOrderGate(input: {
   messages: readonly GateMessageLike[];
   args: PlaceOrderArgs;
+  nowMs?: number;
 }): GateDecision {
-  const { messages, args } = input;
+  const { messages, args, nowMs = Date.now() } = input;
 
   // Find the latest user message index.
   let latestUserIndex = -1;
@@ -229,8 +393,11 @@ export function checkPlaceOrderGate(input: {
     return deny();
   }
 
-  const latestUserText = extractMessageText(messages[latestUserIndex]);
-  if (!isExplicitYes(latestUserText)) {
+  const latestUserMsg = messages[latestUserIndex];
+  const latestUserText = extractMessageText(latestUserMsg);
+  const structuredAction = parseConfirmFlagsMetadata(latestUserMsg.metadata);
+
+  if (isCancelOrderMessage(latestUserText) && !structuredAction) {
     return deny();
   }
 
@@ -241,41 +408,55 @@ export function checkPlaceOrderGate(input: {
   }
 
   // Only inspect messages strictly BEFORE the latest user message (blocks same-turn preview -> place).
-  let latestPreviewId: string | null = null;
+  let latestPreview: PreviewSummary | null = null;
   for (let i = 0; i < latestUserIndex; i++) {
-    const ids = extractPreviewIdsFromMessage(messages[i]);
-    for (const id of ids) {
-      latestPreviewId = id;
+    const previews = extractPreviewsFromMessage(messages[i]);
+    for (const preview of previews) {
+      latestPreview = preview;
     }
   }
 
-  if (!latestPreviewId || requestedId !== latestPreviewId) {
+  if (!latestPreview || requestedId !== latestPreview.confirmation_id) {
     return deny();
   }
 
-  // Check the assistant text message just before the user's yes for required flag disclosures.
-  let assistantTextBeforeYes = "";
-  for (let i = latestUserIndex - 1; i >= 0; i--) {
-    if (messages[i].role === "assistant") {
-      const text = extractMessageText(messages[i]);
-      if (text.trim().length > 0) {
-        assistantTextBeforeYes = text;
-        break;
-      }
+  if (latestPreview.expires_at && isPreviewExpired(latestPreview.expires_at, nowMs)) {
+    return deny("This order preview has expired. Please review your cart again.");
+  }
+
+  const needsHighValue =
+    latestPreview.requires_high_value || args.confirm_high_value === true;
+  const needsAllergens =
+    latestPreview.requires_allergens ||
+    args.acknowledge_unverified_allergens === true;
+  const needsCardConfirmation = needsHighValue || needsAllergens;
+
+  if (needsCardConfirmation) {
+    // Typed "yes" can NEVER unlock high-value or allergen flags.
+    if (!structuredAction) {
+      return deny(CONFIRM_CARD_REQUIRED_MESSAGE);
     }
+
+    if (structuredAction.confirmation_id !== latestPreview.confirmation_id) {
+      return deny(CONFIRM_CARD_REQUIRED_MESSAGE);
+    }
+
+    if (needsHighValue && !structuredAction.flags.includes("high_value")) {
+      return deny(CONFIRM_CARD_REQUIRED_MESSAGE);
+    }
+
+    if (
+      needsAllergens &&
+      !structuredAction.flags.includes("unverified_allergens")
+    ) {
+      return deny(CONFIRM_CARD_REQUIRED_MESSAGE);
+    }
+
+    return { allowed: true };
   }
 
-  if (
-    args.confirm_high_value === true &&
-    !assistantMentionedHighValue(assistantTextBeforeYes)
-  ) {
-    return deny();
-  }
-
-  if (
-    args.acknowledge_unverified_allergens === true &&
-    !assistantMentionedUnverifiedAllergens(assistantTextBeforeYes)
-  ) {
+  // Normal unflagged order: accept a typed explicit yes or matching confirm_flags action.
+  if (!isExplicitYes(latestUserText)) {
     return deny();
   }
 

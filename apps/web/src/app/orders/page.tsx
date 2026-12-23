@@ -23,9 +23,10 @@ export default async function OrdersPage() {
   }
 
   const user = profileResult.ok ? sanitizeUser(profileResult.data.user) : null;
+  const hasLocation = Boolean(user && user.lat !== null && user.lng !== null);
 
   return (
-    <AppShell userEmail={user?.email ?? "Signed in"}>
+    <AppShell userEmail={user?.email ?? "Signed in"} hasLocation={hasLocation}>
       <OrdersClient />
     </AppShell>
   );

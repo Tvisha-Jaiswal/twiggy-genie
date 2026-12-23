@@ -12,6 +12,10 @@ export type FallbackCallOptions = Parameters<
   InstalledLanguageModel["doStream"]
 >[0];
 
+export const DEFAULT_RETRY_DELAYS_MS = [1000, 2500] as const;
+export const DEFAULT_TURN_RETRY_BUDGET_MS = 40_000;
+const RETRY_JITTER_FRACTION = 0.2;
+
 export function parseFallbackModels(
   primaryModel: string,
   fallbackEnv: string | undefined,
@@ -84,11 +88,15 @@ export function getErrorMeta(error: unknown): {
 
 export function isFallbackableModelError(error: unknown): boolean {
   const { status, message } = getErrorMeta(error);
-  if (status === 429 || status === 503) {
+  if (status === 429 || status === 500 || status === 503) {
     return true;
   }
 
-  if (/\b429\b|\b503\b|quota|resource_exhausted|rate limit|too many requests|overloaded|unavailable/i.test(message)) {
+  if (
+    /\b429\b|\b500\b|\b503\b|quota|resource_exhausted|rate limit|too many requests|overloaded|unavailable|internal server error|internal error/i.test(
+      message,
+    )
+  ) {
     return true;
   }
 
@@ -103,6 +111,18 @@ export function isFallbackableModelError(error: unknown): boolean {
   }
 
   return false;
+}
+
+export function computeRetryDelayMs(
+  baseDelayMs: number,
+  randomFn: () => number = Math.random,
+): number {
+  const clamped = Math.max(0, Math.min(1, randomFn()));
+  return Math.round(baseDelayMs * (1 + clamped * RETRY_JITTER_FRACTION));
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function getMinimalThinkingConfig(
@@ -202,6 +222,11 @@ const defaultLogger: FallbackLogger = {
 export interface ModelTurnWrapperOptions {
   models: InstalledLanguageModel[];
   logger?: FallbackLogger;
+  retryDelaysMs?: readonly number[];
+  retryBudgetMs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
   onStepFailure?: (info: {
     step: number;
     modelId: string;
@@ -214,13 +239,22 @@ export interface ModelTurnWrapperOptions {
 
 /**
  * Wraps an ordered list of models for ONE chat turn.
- * Fallback runs ONLY on the first model request of the turn (before any output or tool call),
- * because Gemini 3+ thought signatures are tied to the exact model that generated them.
- * Once a model responds/emits output or a tool call happens, the rest of the turn stays pinned to it.
+ * - On 429, 500, or 503 BEFORE substantive output, retries the SAME model up to 2 times
+ *   with short jittered backoff (~1s then ~2.5s) at ANY step of the turn, within a turn-wide
+ *   retry budget (~40s).
+ * - Fallback switching to another model runs ONLY on the first model request of the turn
+ *   (before any output or tool call), because Gemini 3+ thought signatures are tied to the
+ *   exact model that generated them.
+ * - Once output has started streaming in a step, never retries or switches models mid-reply.
  */
 export function createTurnFallbackModel({
   models,
   logger = defaultLogger,
+  retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+  retryBudgetMs = DEFAULT_TURN_RETRY_BUDGET_MS,
+  now = Date.now,
+  sleep = defaultSleep,
+  random = Math.random,
   onStepFailure,
 }: ModelTurnWrapperOptions): InstalledLanguageModel {
   if (models.length === 0) {
@@ -229,8 +263,14 @@ export function createTurnFallbackModel({
 
   let selectedIndex: number | null = null;
   let stepCounter = 0;
+  const turnStartMs = now();
 
   const primary = models[0];
+
+  const hasBudgetForDelay = (delayMs: number): { ok: boolean; elapsedMs: number } => {
+    const elapsedMs = Math.max(0, now() - turnStartMs);
+    return { ok: elapsedMs + delayMs <= retryBudgetMs, elapsedMs };
+  };
 
   const wrapped = {
     specificationVersion: primary.specificationVersion,
@@ -250,36 +290,82 @@ export function createTurnFallbackModel({
         : [selectedIndex ?? 0];
 
       let lastError: unknown;
+      let budgetExhausted = false;
+
       for (let pos = 0; pos < indices.length; pos++) {
         const idx = indices[pos];
         const candidate = models[idx];
-        const startMs = Date.now();
-        try {
-          const callOptions = applyThinkingOption(candidate.modelId, options);
-          const result = await candidate.doGenerate(callOptions);
-          selectedIndex = idx;
-          logger.info(
-            `[chat] step=${step} model=${candidate.modelId} durationMs=${Date.now() - startMs} status=ok`,
-          );
-          return result;
-        } catch (error) {
-          const durationMs = Date.now() - startMs;
-          const meta = getErrorMeta(error);
-          lastError = error;
-          onStepFailure?.({
-            step,
-            modelId: candidate.modelId,
-            ...meta,
-            durationMs,
-          });
-          logger.warn(
-            `[chat] step=${step} model=${candidate.modelId} failed durationMs=${durationMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
-          );
-          const hasNext = pos < indices.length - 1;
-          if (!canFallback || !hasNext || !isFallbackableModelError(error)) {
-            throw error;
+        const hasNextModel = pos < indices.length - 1;
+        const maxAttempts = retryDelaysMs.length + 1;
+
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          const startMs = now();
+          try {
+            const callOptions = applyThinkingOption(candidate.modelId, options);
+            const result = await candidate.doGenerate(callOptions);
+            selectedIndex = idx;
+            logger.info(
+              `[chat] step=${step} model=${candidate.modelId} attempt=${attempt} durationMs=${now() - startMs} status=ok`,
+            );
+            return result;
+          } catch (error) {
+            const durationMs = now() - startMs;
+            const meta = getErrorMeta(error);
+            lastError = error;
+            onStepFailure?.({
+              step,
+              modelId: candidate.modelId,
+              ...meta,
+              durationMs,
+            });
+            logger.warn(
+              `[chat] step=${step} model=${candidate.modelId} attempt=${attempt} failed durationMs=${durationMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+            );
+
+            if (!isFallbackableModelError(error)) {
+              throw error;
+            }
+
+            if (attempt < maxAttempts) {
+              const delayMs = computeRetryDelayMs(retryDelaysMs[attempt - 1], random);
+              const budget = hasBudgetForDelay(delayMs);
+              if (!budget.ok) {
+                budgetExhausted = true;
+                logger.warn(
+                  `[chat] step=${step} model=${candidate.modelId} status=${meta.status ?? "none"} attempt=${attempt} retry-budget-exhausted elapsedMs=${budget.elapsedMs} budgetMs=${retryBudgetMs}`,
+                );
+                break;
+              }
+              logger.warn(
+                `[chat] step=${step} model=${candidate.modelId} retry attempt=${attempt + 1} status=${meta.status ?? "none"} delayMs=${delayMs}`,
+              );
+              await sleep(delayMs);
+              continue;
+            }
           }
         }
+
+        if (budgetExhausted) {
+          throw lastError;
+        }
+
+        if (canFallback && hasNextModel && isFallbackableModelError(lastError)) {
+          const meta = getErrorMeta(lastError);
+          const budget = hasBudgetForDelay(0);
+          if (!budget.ok) {
+            logger.warn(
+              `[chat] step=${step} model=${candidate.modelId} status=${meta.status ?? "none"} retry-budget-exhausted elapsedMs=${budget.elapsedMs} budgetMs=${retryBudgetMs}`,
+            );
+            throw lastError;
+          }
+          const nextModel = models[indices[pos + 1]];
+          logger.warn(
+            `[chat] step=${step} fallback from=${candidate.modelId} to=${nextModel.modelId} status=${meta.status ?? "none"} attempt=${maxAttempts}`,
+          );
+          continue;
+        }
+
+        throw lastError;
       }
 
       throw lastError;
@@ -293,55 +379,148 @@ export function createTurnFallbackModel({
         : [selectedIndex ?? 0];
 
       let lastError: unknown;
+      let budgetExhausted = false;
+
       for (let pos = 0; pos < indices.length; pos++) {
         const idx = indices[pos];
         const candidate = models[idx];
-        const startMs = Date.now();
-        const hasNext = pos < indices.length - 1;
+        const hasNextModel = pos < indices.length - 1;
+        const maxAttempts = retryDelaysMs.length + 1;
 
-        try {
-          const callOptions = applyThinkingOption(candidate.modelId, options);
-          const streamResult = await candidate.doStream(callOptions);
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          const startMs = now();
+          try {
+            const callOptions = applyThinkingOption(candidate.modelId, options);
+            const streamResult = await candidate.doStream(callOptions);
 
-          // Peek until the first substantive output chunk or stream error so we never switch mid-reply.
-          const reader = streamResult.stream.getReader();
-          const buffered: unknown[] = [];
-          let emittedOutput = false;
-          let streamErroredBeforeOutput = false;
-          let earlyStreamError: unknown = null;
+            // Peek until the first substantive output chunk or stream error so we never retry/switch mid-reply.
+            const reader = streamResult.stream.getReader();
+            const buffered: unknown[] = [];
+            let emittedOutput = false;
+            let streamErroredBeforeOutput = false;
+            let earlyStreamError: unknown = null;
 
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) {
-              break;
-            }
-            if (
-              typeof value === "object" &&
-              value !== null &&
-              (value as { type?: unknown }).type === "error"
-            ) {
-              const errVal = (value as { error?: unknown }).error;
-              if (!emittedOutput && canFallback && hasNext && isFallbackableModelError(errVal)) {
-                streamErroredBeforeOutput = true;
-                earlyStreamError = errVal;
-                await reader.cancel().catch(() => undefined);
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) {
                 break;
               }
+              if (
+                typeof value === "object" &&
+                value !== null &&
+                (value as { type?: unknown }).type === "error"
+              ) {
+                const errVal = (value as { error?: unknown }).error;
+                if (!emittedOutput && isFallbackableModelError(errVal)) {
+                  streamErroredBeforeOutput = true;
+                  earlyStreamError = errVal;
+                  await reader.cancel().catch(() => undefined);
+                  break;
+                }
+                buffered.push(value);
+                break;
+              }
+
               buffered.push(value);
+              if (isSubstantiveOutputPart(value)) {
+                emittedOutput = true;
+                break;
+              }
+            }
+
+            if (streamErroredBeforeOutput) {
+              const durationMs = now() - startMs;
+              const meta = getErrorMeta(earlyStreamError);
+              lastError = earlyStreamError;
+              onStepFailure?.({
+                step,
+                modelId: candidate.modelId,
+                ...meta,
+                durationMs,
+              });
+              logger.warn(
+                `[chat] step=${step} model=${candidate.modelId} attempt=${attempt} failed-before-output durationMs=${durationMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+              );
+
+              if (attempt < maxAttempts) {
+                const delayMs = computeRetryDelayMs(retryDelaysMs[attempt - 1], random);
+                const budget = hasBudgetForDelay(delayMs);
+                if (!budget.ok) {
+                  budgetExhausted = true;
+                  logger.warn(
+                    `[chat] step=${step} model=${candidate.modelId} status=${meta.status ?? "none"} attempt=${attempt} retry-budget-exhausted elapsedMs=${budget.elapsedMs} budgetMs=${retryBudgetMs}`,
+                  );
+                  break;
+                }
+                logger.warn(
+                  `[chat] step=${step} model=${candidate.modelId} retry attempt=${attempt + 1} status=${meta.status ?? "none"} delayMs=${delayMs}`,
+                );
+                await sleep(delayMs);
+                continue;
+              }
               break;
             }
 
-            buffered.push(value);
-            if (isSubstantiveOutputPart(value)) {
-              emittedOutput = true;
-              break;
-            }
-          }
+            selectedIndex = idx;
 
-          if (streamErroredBeforeOutput) {
-            const durationMs = Date.now() - startMs;
-            const meta = getErrorMeta(earlyStreamError);
-            lastError = earlyStreamError;
+            const outStream = new ReadableStream({
+              async start(controller) {
+                for (const chunk of buffered) {
+                  controller.enqueue(chunk);
+                }
+                try {
+                  while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    if (
+                      typeof value === "object" &&
+                      value !== null &&
+                      (value as { type?: unknown }).type === "error"
+                    ) {
+                      const meta = getErrorMeta((value as { error?: unknown }).error);
+                      onStepFailure?.({
+                        step,
+                        modelId: candidate.modelId,
+                        ...meta,
+                        durationMs: now() - startMs,
+                      });
+                      logger.warn(
+                        `[chat] step=${step} model=${candidate.modelId} attempt=${attempt} stream-error durationMs=${now() - startMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+                      );
+                    }
+                    controller.enqueue(value);
+                  }
+                  logger.info(
+                    `[chat] step=${step} model=${candidate.modelId} attempt=${attempt} durationMs=${now() - startMs} status=ok`,
+                  );
+                  controller.close();
+                } catch (streamErr) {
+                  const meta = getErrorMeta(streamErr);
+                  onStepFailure?.({
+                    step,
+                    modelId: candidate.modelId,
+                    ...meta,
+                    durationMs: now() - startMs,
+                  });
+                  logger.warn(
+                    `[chat] step=${step} model=${candidate.modelId} attempt=${attempt} stream-throw durationMs=${now() - startMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+                  );
+                  controller.error(streamErr);
+                }
+              },
+              cancel(reason) {
+                return reader.cancel(reason);
+              },
+            });
+
+            return {
+              ...streamResult,
+              stream: outStream,
+            };
+          } catch (error) {
+            const durationMs = now() - startMs;
+            const meta = getErrorMeta(error);
+            lastError = error;
             onStepFailure?.({
               step,
               modelId: candidate.modelId,
@@ -349,84 +528,53 @@ export function createTurnFallbackModel({
               durationMs,
             });
             logger.warn(
-              `[chat] step=${step} model=${candidate.modelId} failed-before-output durationMs=${durationMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+              `[chat] step=${step} model=${candidate.modelId} attempt=${attempt} failed durationMs=${durationMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
             );
-            continue;
-          }
 
-          selectedIndex = idx;
+            if (!isFallbackableModelError(error)) {
+              throw error;
+            }
 
-          const outStream = new ReadableStream({
-            async start(controller) {
-              for (const chunk of buffered) {
-                controller.enqueue(chunk);
-              }
-              try {
-                while (true) {
-                  const { value, done } = await reader.read();
-                  if (done) break;
-                  if (
-                    typeof value === "object" &&
-                    value !== null &&
-                    (value as { type?: unknown }).type === "error"
-                  ) {
-                    const meta = getErrorMeta((value as { error?: unknown }).error);
-                    onStepFailure?.({
-                      step,
-                      modelId: candidate.modelId,
-                      ...meta,
-                      durationMs: Date.now() - startMs,
-                    });
-                    logger.warn(
-                      `[chat] step=${step} model=${candidate.modelId} stream-error durationMs=${Date.now() - startMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
-                    );
-                  }
-                  controller.enqueue(value);
-                }
-                logger.info(
-                  `[chat] step=${step} model=${candidate.modelId} durationMs=${Date.now() - startMs} status=ok`,
-                );
-                controller.close();
-              } catch (streamErr) {
-                const meta = getErrorMeta(streamErr);
-                onStepFailure?.({
-                  step,
-                  modelId: candidate.modelId,
-                  ...meta,
-                  durationMs: Date.now() - startMs,
-                });
+            if (attempt < maxAttempts) {
+              const delayMs = computeRetryDelayMs(retryDelaysMs[attempt - 1], random);
+              const budget = hasBudgetForDelay(delayMs);
+              if (!budget.ok) {
+                budgetExhausted = true;
                 logger.warn(
-                  `[chat] step=${step} model=${candidate.modelId} stream-throw durationMs=${Date.now() - startMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
+                  `[chat] step=${step} model=${candidate.modelId} status=${meta.status ?? "none"} attempt=${attempt} retry-budget-exhausted elapsedMs=${budget.elapsedMs} budgetMs=${retryBudgetMs}`,
                 );
-                controller.error(streamErr);
+                break;
               }
-            },
-            cancel(reason) {
-              return reader.cancel(reason);
-            },
-          });
-
-          return {
-            ...streamResult,
-            stream: outStream,
-          };
-        } catch (error) {
-          const durationMs = Date.now() - startMs;
-          const meta = getErrorMeta(error);
-          lastError = error;
-          onStepFailure?.({
-            step,
-            modelId: candidate.modelId,
-            ...meta,
-            durationMs,
-          });
-          logger.warn(
-            `[chat] step=${step} model=${candidate.modelId} failed durationMs=${durationMs} class=${meta.errorClass} status=${meta.status ?? "none"} message=${meta.message}`,
-          );
-          if (!canFallback || !hasNext || !isFallbackableModelError(error)) {
-            throw error;
+              logger.warn(
+                `[chat] step=${step} model=${candidate.modelId} retry attempt=${attempt + 1} status=${meta.status ?? "none"} delayMs=${delayMs}`,
+              );
+              await sleep(delayMs);
+              continue;
+            }
           }
         }
+
+        if (budgetExhausted) {
+          throw lastError;
+        }
+
+        if (canFallback && hasNextModel && isFallbackableModelError(lastError)) {
+          const meta = getErrorMeta(lastError);
+          const budget = hasBudgetForDelay(0);
+          if (!budget.ok) {
+            logger.warn(
+              `[chat] step=${step} model=${candidate.modelId} status=${meta.status ?? "none"} retry-budget-exhausted elapsedMs=${budget.elapsedMs} budgetMs=${retryBudgetMs}`,
+            );
+            throw lastError;
+          }
+          const nextModel = models[indices[pos + 1]];
+          logger.warn(
+            `[chat] step=${step} fallback from=${candidate.modelId} to=${nextModel.modelId} status=${meta.status ?? "none"} attempt=${maxAttempts}`,
+          );
+          continue;
+        }
+
+        throw lastError;
       }
 
       throw lastError;

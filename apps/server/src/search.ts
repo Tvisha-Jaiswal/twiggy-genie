@@ -3,7 +3,12 @@ import { z } from "zod";
 import type { AuthenticatedRequest, PublicUser } from "./auth.js";
 import { sanitizeImageUrl } from "./commerce/image.js";
 import { prisma } from "./db.js";
-import { averageCoordinates, calculateEtaMinutes, haversineKm } from "./geo.js";
+import {
+  averageCoordinates,
+  calculateEtaMinutes,
+  haversineKm,
+  resolveEffectiveUserCoords,
+} from "./geo.js";
 import { isWithinOpenHours } from "./hours.js";
 import {
   buildUnverifiedAllergenWarning,
@@ -161,6 +166,14 @@ export interface SearchDishRow {
   };
 }
 
+export type SearchMatchType = "dish" | "cuisine" | "restaurant";
+
+const MATCH_TYPE_RANK: Record<SearchMatchType, number> = {
+  dish: 0,
+  cuisine: 1,
+  restaurant: 2,
+};
+
 export interface SearchResultItem {
   dish_id: string;
   restaurant_id: string;
@@ -181,6 +194,7 @@ export interface SearchResultItem {
   distance_km: number;
   eta_minutes: number;
   image_url: string | null;
+  match_type: SearchMatchType;
 }
 
 export function buildSearchResponse(
@@ -189,10 +203,12 @@ export function buildSearchResponse(
   params: EffectiveSearchParams,
   now: Date = new Date(),
 ) {
-  const userLocation =
+  const cityCentre = averageCoordinates(cityRestaurants);
+  const savedCoords =
     params.lat !== null && params.lng !== null
       ? { lat: params.lat, lng: params.lng }
-      : averageCoordinates(cityRestaurants);
+      : null;
+  const userLocation = resolveEffectiveUserCoords(savedCoords, cityCentre);
 
   const classifiedAllergens = classifyAllergens(params.allergens);
   const warning = buildUnverifiedAllergenWarning(classifiedAllergens.unverified);
@@ -214,12 +230,17 @@ export function buildSearchResponse(
         continue;
       }
 
-      if (
-        qLower &&
-        !dish.name.toLowerCase().includes(qLower) &&
-        !restaurant.name.toLowerCase().includes(qLower)
-      ) {
-        continue;
+      let matchType: SearchMatchType = "dish";
+      if (qLower) {
+        if (dish.name.toLowerCase().includes(qLower)) {
+          matchType = "dish";
+        } else if (restaurant.cuisine.toLowerCase().includes(qLower)) {
+          matchType = "cuisine";
+        } else if (restaurant.name.toLowerCase().includes(qLower)) {
+          matchType = "restaurant";
+        } else {
+          continue;
+        }
       }
 
       if (!matchesDiet(dish, params.diet)) {
@@ -275,11 +296,15 @@ export function buildSearchResponse(
         distance_km: Number(distanceKm.toFixed(2)),
         eta_minutes: etaMinutes,
         image_url: sanitizeImageUrl(dish.image_url),
+        match_type: matchType,
       });
     }
   }
 
+  // Rank before applying MAX_RESULTS so dish matches are never crowded out by restaurant-only matches.
   matches.sort((a, b) => {
+    const tierDiff = MATCH_TYPE_RANK[a.match_type] - MATCH_TYPE_RANK[b.match_type];
+    if (tierDiff !== 0) return tierDiff;
     if (b.rating !== a.rating) return b.rating - a.rating;
     if (a.eta_minutes !== b.eta_minutes) return a.eta_minutes - b.eta_minutes;
     if (a.price !== b.price) return a.price - b.price;
@@ -334,6 +359,7 @@ export async function searchDishes(
           ? {
               OR: [
                 { name: { contains: params.q, mode: "insensitive" } },
+                { restaurant: { cuisine: { contains: params.q, mode: "insensitive" } } },
                 { restaurant: { name: { contains: params.q, mode: "insensitive" } } },
               ],
             }

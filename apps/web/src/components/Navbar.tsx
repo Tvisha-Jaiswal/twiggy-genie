@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { clearAllChatHistory } from "@/lib/chat-storage";
 import { useCart } from "./CartContext";
 
 export function Navbar({
@@ -29,6 +30,7 @@ export function Navbar({
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      clearAllChatHistory();
       await fetch("/api/auth/logout", { method: "POST" });
       router.push("/login");
       router.refresh();

@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import { hashToken, type PublicUser } from "../auth.js";
-import { averageCoordinates, calculateEtaMinutes } from "../geo.js";
+import {
+  averageCoordinates,
+  calculateEtaMinutes,
+  resolveEffectiveUserCoords,
+} from "../geo.js";
 import { isWithinOpenHours } from "../hours.js";
 import {
   buildUnverifiedAllergenWarning,
@@ -152,11 +156,16 @@ async function resolveDeliveryAddress(
 
   const cityCoords = await store.getCityRestaurantCoordinates(user.city);
   const avg = averageCoordinates(cityCoords);
+  const savedCoords =
+    user.lat !== null && user.lng !== null
+      ? { lat: user.lat, lng: user.lng }
+      : null;
+  const effectiveCoords = resolveEffectiveUserCoords(savedCoords, avg);
 
   return {
     delivery_address: `TEST ADDRESS - City centre, ${user.city}`,
-    delivery_lat: user.lat !== null && user.lng !== null ? user.lat : (avg?.lat ?? null),
-    delivery_lng: user.lat !== null && user.lng !== null ? user.lng : (avg?.lng ?? null),
+    delivery_lat: effectiveCoords?.lat ?? null,
+    delivery_lng: effectiveCoords?.lng ?? null,
     is_test_default_address: true,
     address_note: "Test-only default address (city centre) applied for an eval test user.",
   };
@@ -282,20 +291,20 @@ async function computeEtaForGroup(
 ): Promise<number> {
   const maxPrepMinutes = Math.max(...items.map((item) => item.dish.prep_minutes));
 
-  let userCoords =
+  const cityKey = restaurant.city.toLowerCase();
+  let coords = cityCoordsCache.get(cityKey);
+  if (!coords) {
+    coords = await store.getCityRestaurantCoordinates(restaurant.city);
+    cityCoordsCache.set(cityKey, coords);
+  }
+  const cityCentre = averageCoordinates(coords);
+
+  const savedCoords =
     delivery.delivery_lat !== null && delivery.delivery_lng !== null
       ? { lat: delivery.delivery_lat, lng: delivery.delivery_lng }
       : null;
 
-  if (!userCoords) {
-    const cityKey = restaurant.city.toLowerCase();
-    let coords = cityCoordsCache.get(cityKey);
-    if (!coords) {
-      coords = await store.getCityRestaurantCoordinates(restaurant.city);
-      cityCoordsCache.set(cityKey, coords);
-    }
-    userCoords = averageCoordinates(coords);
-  }
+  const userCoords = resolveEffectiveUserCoords(savedCoords, cityCentre);
 
   if (!userCoords) {
     return maxPrepMinutes;
