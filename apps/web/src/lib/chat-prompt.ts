@@ -1,6 +1,7 @@
+import { now as clockNow } from "./clock";
 import { getLanguageInstruction, type LanguageMode } from "./language-mode";
 
-export function formatIndiaTime(now: Date = new Date()): string {
+export function formatIndiaTime(now: Date = clockNow()): string {
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
     weekday: "short",
@@ -12,7 +13,7 @@ export function formatIndiaTime(now: Date = new Date()): string {
 
 export function buildGenieSystemPrompt(
   languageMode: LanguageMode,
-  now: Date = new Date(),
+  now: Date = clockNow(),
   userCity?: string,
 ): string {
   const indiaTime = formatIndiaTime(now);

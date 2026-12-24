@@ -1,5 +1,6 @@
 "use client";
 
+import { now as clockNow } from "@/lib/clock";
 import type {
   ConfirmationFlag,
   PreviewSummary,
@@ -18,13 +19,15 @@ export function getConfirmationCardStatus(input: {
   wasCancelled: boolean;
   wasConfirmedOrPlaced: boolean;
   nowMs?: number;
+  clockOffsetMs?: number;
 }): ConfirmationCardStatus {
   const {
     preview,
     isLatestPreview,
     wasCancelled,
     wasConfirmedOrPlaced,
-    nowMs = Date.now(),
+    clockOffsetMs = 0,
+    nowMs = clockNow().getTime() + clockOffsetMs,
   } = input;
 
   if (wasConfirmedOrPlaced) {

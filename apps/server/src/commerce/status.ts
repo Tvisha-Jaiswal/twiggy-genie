@@ -1,3 +1,5 @@
+import { now as clockNow } from "../clock.js";
+
 export type OrderStatus =
   | "PLACED"
   | "ACCEPTED"
@@ -18,7 +20,7 @@ const MS_PER_MINUTE = 60 * 1000;
 
 export function computeOrderStatus(
   order: { placed_at: Date; cancelled_at: Date | null },
-  now: Date = new Date(),
+  now: Date = clockNow(),
 ): OrderStatus {
   if (order.cancelled_at !== null) {
     return "CANCELLED";

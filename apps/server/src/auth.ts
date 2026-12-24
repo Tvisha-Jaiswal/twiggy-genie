@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { NextFunction, Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import { now as clockNow } from "./clock.js";
 import { prisma } from "./db.js";
 import { isDiet, type Diet } from "./safety/index.js";
 
@@ -99,7 +100,7 @@ export function hashToken(rawToken: string): string {
   return crypto.createHash("sha256").update(rawToken).digest("hex");
 }
 
-export function createTokenExpiry(now: Date = new Date()): Date {
+export function createTokenExpiry(now: Date = clockNow()): Date {
   return new Date(now.getTime() + TOKEN_TTL_MS);
 }
 
@@ -225,7 +226,7 @@ export type TokenLookupResult = {
 
 export function createRequireAuth(
   findTokenByHash: (tokenHash: string) => Promise<TokenLookupResult>,
-  nowProvider: () => Date = () => new Date(),
+  nowProvider: () => Date = clockNow,
 ) {
   return async (
     req: AuthenticatedRequest,

@@ -1,3 +1,5 @@
+import { now as clockNow } from "./clock.js";
+
 const kolkataTimeFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
   hour: "2-digit",
@@ -30,7 +32,7 @@ export function getKolkataMinutesOfDay(date: Date): number {
   return hours * 60 + minutes;
 }
 
-export function isWithinOpenHours(openHours: string, now: Date = new Date()): boolean {
+export function isWithinOpenHours(openHours: string, now: Date = clockNow()): boolean {
   const parts = openHours.split("-");
   if (parts.length !== 2) {
     return false;

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { hashToken, type PublicUser } from "../auth.js";
+import { now as clockNow } from "../clock.js";
 import {
   averageCoordinates,
   calculateEtaMinutes,
@@ -424,7 +425,7 @@ export async function getMenu(
   options: CommerceOptions = {},
 ) {
   const store = options.store ?? prismaCommerceStore;
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
 
   const found = await store.getRestaurantWithDishes(restaurantId);
   if (!found) {
@@ -485,7 +486,7 @@ export async function addCartItem(
   options: CommerceOptions = {},
 ) {
   const store = options.store ?? prismaCommerceStore;
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
 
   assertValidQuantity(input.quantity);
 
@@ -577,7 +578,7 @@ export async function previewOrder(
   options: CommerceOptions = {},
 ) {
   const store = options.store ?? prismaCommerceStore;
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
 
   const validated = await validateCartForOrder(user, store, now);
 
@@ -649,7 +650,7 @@ export async function placeOrder(
   options: CommerceOptions = {},
 ) {
   const rootStore = options.store ?? prismaCommerceStore;
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
   const tokenHash = hashToken(input.confirmation_id);
 
   return rootStore.runInTransaction(async (tx) => {
@@ -752,7 +753,7 @@ export async function placeOrder(
 
 export async function listOrders(user: PublicUser, options: CommerceOptions = {}) {
   const store = options.store ?? prismaCommerceStore;
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
   const orders = await store.listOrders(user.id);
   return {
     orders: orders.map((order) => formatOrder(order, now)),
@@ -764,7 +765,7 @@ export async function getLatestCheckoutOrders(
   options: CommerceOptions = {},
 ) {
   const store = options.store ?? prismaCommerceStore;
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
   const orders = await store.listOrders(user.id);
 
   if (orders.length === 0) {
@@ -795,7 +796,7 @@ export async function getOrder(
   options: CommerceOptions = {},
 ) {
   const store = options.store ?? prismaCommerceStore;
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
   const order = await store.getOrderById(user.id, orderId);
   if (!order) {
     throw new CommerceError(
@@ -813,7 +814,7 @@ export async function cancelOrder(
   options: CommerceOptions = {},
 ) {
   const rootStore = options.store ?? prismaCommerceStore;
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
 
   return rootStore.runInTransaction(async (tx) => {
     const order = await tx.getOrderById(user.id, orderId);

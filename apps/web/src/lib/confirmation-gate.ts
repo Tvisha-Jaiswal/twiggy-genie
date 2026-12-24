@@ -1,3 +1,5 @@
+import { now as clockNow } from "./clock";
+
 export const EXPLICIT_YES_PHRASES = new Set([
   "yes",
   "yeah",
@@ -348,7 +350,7 @@ function extractPreviewsFromMessage(
 
 export function isPreviewExpired(
   expiresAt: string | null,
-  nowMs: number = Date.now(),
+  nowMs: number = clockNow().getTime(),
 ): boolean {
   if (!expiresAt) {
     return true;
@@ -378,7 +380,7 @@ export function checkPlaceOrderGate(input: {
   args: PlaceOrderArgs;
   nowMs?: number;
 }): GateDecision {
-  const { messages, args, nowMs = Date.now() } = input;
+  const { messages, args, nowMs = clockNow().getTime() } = input;
 
   // Find the latest user message index.
   let latestUserIndex = -1;

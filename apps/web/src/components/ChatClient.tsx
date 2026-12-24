@@ -252,9 +252,11 @@ function getFriendlyChatError(error: Error): string {
 export function ChatClient({
   userId,
   userCity,
+  clockOffsetMs = 0,
 }: {
   userId: string;
   userCity: string;
+  clockOffsetMs?: number;
 }) {
   const { refreshCart } = useCart();
   const storageKey = useMemo(() => getChatStorageKey(userId), [userId]);
@@ -282,7 +284,7 @@ export function ChatClient({
   const [input, setInput] = useState("");
   const [wakingUp, setWakingUp] = useState(false);
   const [cancelledPreviewIds, setCancelledPreviewIds] = useState<Set<string>>(() => new Set());
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(() => Date.now() + clockOffsetMs);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const seenCartRefreshIds = useRef<Set<string>>(new Set());
 
@@ -315,9 +317,12 @@ export function ChatClient({
     if (!latestPreviewInfo.latestSummary) {
       return;
     }
-    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    const timer = window.setInterval(
+      () => setNowMs(Date.now() + clockOffsetMs),
+      15_000,
+    );
     return () => window.clearInterval(timer);
-  }, [latestPreviewInfo.latestSummary]);
+  }, [latestPreviewInfo.latestSummary, clockOffsetMs]);
 
   async function handleConfirmCardProceed(
     confirmationId: string,

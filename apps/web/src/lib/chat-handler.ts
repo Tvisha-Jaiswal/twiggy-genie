@@ -15,6 +15,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getBackendBaseUrl } from "./backend";
 import { buildGenieSystemPrompt } from "./chat-prompt";
+import { now as clockNow } from "./clock";
 import {
   checkPlaceOrderGate,
   type GateMessageLike,
@@ -664,7 +665,7 @@ export async function handleChatRequest(
 
   const uiMessages = body.messages as UIMessage[];
   const languageMode = detectLanguageMode(uiMessages as unknown as GateMessageLike[]);
-  const systemPrompt = buildGenieSystemPrompt(languageMode, new Date(), userCity);
+  const systemPrompt = buildGenieSystemPrompt(languageMode, clockNow(), userCity);
 
   const modelNames = parseFallbackModels(
     primaryModelName,

@@ -1,6 +1,7 @@
 import type { Response } from "express";
 import { z } from "zod";
 import type { AuthenticatedRequest, PublicUser } from "./auth.js";
+import { now as clockNow } from "./clock.js";
 import { sanitizeImageUrl } from "./commerce/image.js";
 import { prisma } from "./db.js";
 import {
@@ -201,7 +202,7 @@ export function buildSearchResponse(
   dishes: readonly SearchDishRow[],
   cityRestaurants: readonly { lat: number; lng: number }[],
   params: EffectiveSearchParams,
-  now: Date = new Date(),
+  now: Date = clockNow(),
 ) {
   const cityCentre = averageCoordinates(cityRestaurants);
   const savedCoords =
@@ -332,7 +333,7 @@ export async function searchDishes(
 ) {
   const params = resolveEffectiveSearchParams(user, query);
   const classifiedAllergens = classifyAllergens(params.allergens);
-  const now = (options.now ?? (() => new Date()))();
+  const now = (options.now ?? clockNow)();
 
   const [cityRestaurants, dishes] = await Promise.all([
     prisma.restaurant.findMany({

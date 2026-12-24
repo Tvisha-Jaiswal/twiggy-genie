@@ -3,6 +3,7 @@ import { AddressRequiredBanner } from "@/components/AddressRequiredBanner";
 import { AppShell } from "@/components/AppShell";
 import { ChatClient } from "@/components/ChatClient";
 import { callBackend } from "@/lib/backend";
+import { getClockOffsetMs } from "@/lib/clock";
 import { sanitizeUser } from "@/lib/schemas";
 import { getSessionTokenFromCookies } from "@/lib/session";
 
@@ -53,7 +54,11 @@ export default async function HomePage() {
             <AddressRequiredBanner />
           </div>
         ) : null}
-        <ChatClient userId={user.id} userCity={user.city} />
+        <ChatClient
+          userId={user.id}
+          userCity={user.city}
+          clockOffsetMs={getClockOffsetMs()}
+        />
       </main>
     </AppShell>
   );
