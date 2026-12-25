@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --test src/lib/route-handlers.test.ts src/lib/chat.test.ts src/lib/language-mode.test.ts src/lib/model-fallback.test.ts src/lib/tool-dedup.test.ts src/lib/dish-placeholder.test.ts src/lib/commerce-routes.test.ts src/lib/dish-card-filter.test.ts src/lib/location.test.ts src/lib/chat-storage.test.ts src/lib/friendly-messages.test.ts src/lib/fallback-reply.test.ts src/lib/search-relax.test.ts src/lib/dish-card-badge.test.tsx src/lib/present-dishes.test.ts src/lib/intent-map.test.ts src/lib/confirm-card.test.tsx src/lib/password-ui.test.tsx src/lib/clock.test.ts"
+    "test": "tsx --test src/lib/route-handlers.test.ts src/lib/chat.test.ts src/lib/language-mode.test.ts src/lib/model-fallback.test.ts src/lib/tool-dedup.test.ts src/lib/dish-placeholder.test.ts src/lib/commerce-routes.test.ts src/lib/dish-card-filter.test.ts src/lib/location.test.ts src/lib/chat-storage.test.ts src/lib/friendly-messages.test.ts src/lib/fallback-reply.test.ts src/lib/search-relax.test.ts src/lib/dish-card-badge.test.tsx src/lib/present-dishes.test.ts src/lib/intent-map.test.ts src/lib/confirm-card.test.tsx src/lib/password-ui.test.tsx src/lib/clock.test.ts src/lib/ambiguity.test.ts"
   },
   "engines": {
     "node": ">=22"

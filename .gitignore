@@ -13,3 +13,4 @@ apps/server/.windsurf/
 apps/server/skills-lock.json
 *.tsbuildinfo
 **/.agents/mcp_config.json
+evals/results/

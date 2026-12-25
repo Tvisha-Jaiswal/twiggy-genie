@@ -13,6 +13,11 @@ import {
 } from "ai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  buildAmbiguousReply,
+  isAlreadyAskedAmbiguity,
+  isAmbiguousRequest,
+} from "./ambiguity";
 import { getBackendBaseUrl } from "./backend";
 import { buildGenieSystemPrompt } from "./chat-prompt";
 import { now as clockNow } from "./clock";
@@ -584,6 +589,49 @@ export function pipeWithGuaranteedFallbackReply({
   });
 }
 
+export interface ChatStreamUsageMetadata {
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+    totalTokens?: number;
+  };
+  modelSteps?: number;
+}
+
+export function extractFinishMetadata(
+  part: {
+    type: string;
+    totalUsage?: {
+      inputTokens?: number;
+      outputTokens?: number;
+      totalTokens?: number;
+    };
+  },
+  modelSteps: number,
+): ChatStreamUsageMetadata | undefined {
+  if (part.type !== "finish") {
+    return undefined;
+  }
+  const usage = part.totalUsage;
+  const hasUsage =
+    usage &&
+    (typeof usage.inputTokens === "number" ||
+      typeof usage.outputTokens === "number" ||
+      typeof usage.totalTokens === "number");
+  return {
+    ...(hasUsage
+      ? {
+          usage: {
+            ...(typeof usage.inputTokens === "number" ? { inputTokens: usage.inputTokens } : {}),
+            ...(typeof usage.outputTokens === "number" ? { outputTokens: usage.outputTokens } : {}),
+            ...(typeof usage.totalTokens === "number" ? { totalTokens: usage.totalTokens } : {}),
+          },
+        }
+      : {}),
+    modelSteps,
+  };
+}
+
 export interface ChatMcpClientLike {
   tools(): Promise<Record<string, unknown>>;
   close(): Promise<void>;
@@ -664,14 +712,53 @@ export async function handleChatRequest(
       : undefined;
 
   const uiMessages = body.messages as UIMessage[];
-  const languageMode = detectLanguageMode(uiMessages as unknown as GateMessageLike[]);
-  const systemPrompt = buildGenieSystemPrompt(languageMode, clockNow(), userCity);
+  const gateMessages = uiMessages as unknown as GateMessageLike[];
+  const latestUserIndex = (() => {
+    for (let i = gateMessages.length - 1; i >= 0; i--) {
+      if (gateMessages[i].role === "user") return i;
+    }
+    return -1;
+  })();
+  const priorHistory =
+    latestUserIndex > 0 ? gateMessages.slice(0, latestUserIndex) : [];
+  const latestUserText = getLatestUserText(gateMessages);
+  const languageMode = detectLanguageMode(gateMessages);
+  const requestStartMs = Date.now();
+
+  // Deterministic ambiguity short-circuit: skip MCP tools and the Gemini model call.
+  if (isAmbiguousRequest(latestUserText, priorHistory)) {
+    const replyText = buildAmbiguousReply(languageMode);
+    logger.log(
+      `[chat] ambiguity-shortcircuit=true lang=${languageMode} totalMs=${Date.now() - requestStartMs}`,
+    );
+    const stream = createUIMessageStream({
+      execute: ({ writer }) => {
+        const textId = `ambiguity-${Date.now()}`;
+        writer.write({ type: "text-start", id: textId });
+        writer.write({ type: "text-delta", id: textId, delta: replyText });
+        writer.write({ type: "text-end", id: textId });
+        writer.write({
+          type: "finish",
+          finishReason: "stop",
+          messageMetadata: {
+            modelSteps: 0,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          },
+        });
+      },
+    });
+    return createUIMessageStreamResponse({ stream });
+  }
+
+  const alreadyAskedAmbiguity = isAlreadyAskedAmbiguity(priorHistory);
+  const systemPrompt = buildGenieSystemPrompt(languageMode, clockNow(), userCity, {
+    alreadyAskedAmbiguity,
+  });
 
   const modelNames = parseFallbackModels(
     primaryModelName,
     deps.geminiFallbackModels ?? process.env.GEMINI_FALLBACK_MODELS,
   );
-  const requestStartMs = Date.now();
   const toolOutcomes: ToolOutcome[] = [];
 
   let mcpClient: ChatMcpClientLike | undefined;
@@ -757,7 +844,25 @@ export async function handleChatRequest(
       },
     });
 
+    let modelSteps = 0;
     const sourceStream = result.toUIMessageStream({
+      messageMetadata: ({ part }) => {
+        if (part.type === "start-step") {
+          modelSteps += 1;
+          return undefined;
+        }
+        return extractFinishMetadata(
+          part as {
+            type: string;
+            totalUsage?: {
+              inputTokens?: number;
+              outputTokens?: number;
+              totalTokens?: number;
+            };
+          },
+          modelSteps,
+        );
+      },
       onError: (error) => {
         const meta = getErrorMeta(error);
         logger.error(

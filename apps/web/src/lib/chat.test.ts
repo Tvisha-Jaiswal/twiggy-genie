@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { handleChatRequest } from "./chat-handler";
+import { extractFinishMetadata, handleChatRequest } from "./chat-handler";
 import {
   checkPlaceOrderGate,
   CONFIRM_FIRST_MESSAGE,
@@ -340,5 +340,30 @@ describe("POST /api/chat auth and config checks", () => {
         process.env.GEMINI_MODEL = prev;
       }
     }
+  });
+});
+
+describe("extractFinishMetadata", () => {
+  it("returns usage and modelSteps only on finish chunks", () => {
+    assert.equal(extractFinishMetadata({ type: "text-delta" }, 1), undefined);
+    assert.equal(extractFinishMetadata({ type: "start-step" }, 1), undefined);
+
+    assert.deepEqual(
+      extractFinishMetadata(
+        {
+          type: "finish",
+          totalUsage: { inputTokens: 120, outputTokens: 45, totalTokens: 165 },
+        },
+        2,
+      ),
+      {
+        usage: { inputTokens: 120, outputTokens: 45, totalTokens: 165 },
+        modelSteps: 2,
+      },
+    );
+
+    assert.deepEqual(extractFinishMetadata({ type: "finish" }, 1), {
+      modelSteps: 1,
+    });
   });
 });
