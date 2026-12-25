@@ -3,8 +3,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluateIntent } from "./checks.js";
 import { isStandardIstOpenTime, loadDataset, type EvalIntent } from "./dataset.js";
+import {
+  EXTRA_FLOWS,
+  isInfraErrorMessage,
+  parseBackendCart,
+  parseBackendOrders,
+  selectFlowFixtures,
+  type ExtraFlowResult,
+  type FlowIo,
+  type FlowUserProfile,
+} from "./flows.js";
 import { redactSecrets } from "./redact.js";
 import {
+  computeExtraFlowsSummary,
   computeSummary,
   writeEvalOutputs,
   type EvalRunFile,
@@ -28,6 +39,7 @@ interface CliOptions {
   delayMs: number;
   resume: boolean;
   allowClosed: boolean;
+  flowsOnly: boolean;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -40,6 +52,7 @@ function parseArgs(argv: string[]): CliOptions {
   let delayMs = DEFAULT_DELAY_MS;
   let resume = false;
   let allowClosed = false;
+  let flowsOnly = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -63,10 +76,12 @@ function parseArgs(argv: string[]): CliOptions {
       resume = true;
     } else if (arg === "--allow-closed") {
       allowClosed = true;
+    } else if (arg === "--flows") {
+      flowsOnly = true;
     }
   }
 
-  return { only, limit, delayMs, resume, allowClosed };
+  return { only, limit, delayMs, resume, allowClosed, flowsOnly };
 }
 
 function findLatestPartialResults(evalsDir: string): EvalRunFile | null {
@@ -231,6 +246,200 @@ function mergeUsage(t1: ParsedTurn, t2: ParsedTurn | null): IntentRunRecord["tok
   };
 }
 
+async function mintEvalTokenForProfile(apiUrl: string, profile: FlowUserProfile): Promise<string> {
+  const res = await fetch(`${apiUrl}/api/eval/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      city: profile.city,
+      diet: profile.diet,
+      allergens: profile.allergens,
+      budget: profile.budget,
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`POST /api/eval/token failed with HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as { token?: unknown };
+  if (typeof body.token !== "string" || !body.token) {
+    throw new Error("POST /api/eval/token did not return a token");
+  }
+  return body.token;
+}
+
+function createFlowIo(webUrl: string, apiUrl: string): FlowIo {
+  return {
+    mintToken: (profile) => mintEvalTokenForProfile(apiUrl, profile),
+    sendTurn: async (token, city, input) => {
+      try {
+        const res = await fetch(`${webUrl}/api/chat`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `twiggy_session=${token}`,
+            Origin: webUrl,
+          },
+          body: JSON.stringify({
+            userCity: city,
+            messages: input.messages,
+          }),
+          signal: AbortSignal.timeout(70_000),
+        });
+        const bodyText = await res.text();
+        if (res.status === 429 || res.status === 503) {
+          return {
+            turn: parseUIMessageStream("", input.userPromptChars),
+            infraError: `HTTP ${res.status}`,
+          };
+        }
+        if (!res.ok) {
+          const msg = `HTTP ${res.status}: ${redactSecrets(bodyText.slice(0, 160))}`;
+          return {
+            turn: parseUIMessageStream("", input.userPromptChars),
+            ...(isInfraErrorMessage(msg, res.status) ? { infraError: msg } : {}),
+          };
+        }
+        const turn = parseUIMessageStream(bodyText, input.userPromptChars);
+        return { turn };
+      } catch (error) {
+        const msg = redactSecrets(error instanceof Error ? error.message : String(error));
+        return {
+          turn: parseUIMessageStream("", input.userPromptChars),
+          infraError: isInfraErrorMessage(msg) ? msg : `request failed: ${msg}`,
+        };
+      }
+    },
+    fetchCart: async (token) => {
+      const res = await fetch(`${apiUrl}/api/cart`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) {
+        throw new Error(`GET /api/cart failed with HTTP ${res.status}`);
+      }
+      return parseBackendCart(await res.json());
+    },
+    fetchOrders: async (token) => {
+      const res = await fetch(`${apiUrl}/api/orders`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) {
+        throw new Error(`GET /api/orders failed with HTTP ${res.status}`);
+      }
+      return parseBackendOrders(await res.json());
+    },
+  };
+}
+
+async function runExtraFlows(args: {
+  webUrl: string;
+  apiUrl: string;
+  evalsDir: string;
+  timestampIso: string;
+  timestampFileName: string;
+  allowClosed: boolean;
+  delayMs: number;
+  dataset: ReturnType<typeof loadDataset>;
+  existingResults: IntentRunRecord[];
+}): Promise<ExtraFlowResult[]> {
+  const fixtures = selectFlowFixtures(args.dataset, new Date(), {
+    allowClosed: args.allowClosed,
+  });
+  if (!fixtures) {
+    console.error("Could not find suitable open dishes in data/*.json for extra flows.");
+    process.exit(1);
+  }
+
+  console.log(`Extra flows city: ${fixtures.city}`);
+  console.log(`  primary: ${fixtures.primary.dish.name} (${fixtures.primary.restaurant.name})`);
+  console.log(`  secondary: ${fixtures.secondary.dish.name} (${fixtures.secondary.restaurant.name})`);
+  console.log(`  highValue: ${fixtures.highValue.quantity}x ${fixtures.highValue.dish.name} (${fixtures.highValue.restaurant.name})`);
+  console.log(`  peanut: ${fixtures.peanut.dish.name} (${fixtures.peanut.restaurant.name})`);
+  console.log("");
+
+  const io = createFlowIo(args.webUrl, args.apiUrl);
+  const flowResults: ExtraFlowResult[] = [];
+  let consecutiveInfraErrors = 0;
+
+  for (let i = 0; i < EXTRA_FLOWS.length; i++) {
+    const flow = EXTRA_FLOWS[i];
+    let result: ExtraFlowResult;
+    try {
+      result = await flow.run(fixtures, args.dataset, io);
+    } catch (error) {
+      const msg = redactSecrets(error instanceof Error ? error.message : String(error));
+      result = {
+        id: flow.id,
+        name: flow.name,
+        profile: {
+          diet: "nonveg",
+          allergens: flow.id === "allergen_peanut" ? ["peanut"] : [],
+          city: fixtures.city,
+          budget: 5000,
+        },
+        status: isInfraErrorMessage(msg) ? "infra_error" : "fail",
+        reason: isInfraErrorMessage(msg)
+          ? `infrastructure error (not run): ${msg}`
+          : `unexpected error: ${msg}`,
+        orderPlaced: false,
+        gateBlocked: false,
+        toolCallsCount: 0,
+        modelSteps: 0,
+        latencyMs: 0,
+        tokens: { inputTokens: 0, outputTokens: 0, totalTokens: 0, estimated: true },
+        turns: [],
+      };
+    }
+
+    flowResults.push(result);
+    const label =
+      result.status === "pass"
+        ? "PASS"
+        : result.status === "fail"
+          ? "FAIL"
+          : result.status === "setup_failed"
+            ? "SETUP FAILED"
+            : "INFRA ERROR";
+    console.log(
+      `[${label}] flow=${result.id} tools=${result.toolCallsCount} steps=${result.modelSteps} ${result.latencyMs}ms tok=${result.tokens.totalTokens}${result.tokens.estimated ? "(est)" : ""} — ${result.reason}`,
+    );
+
+    const runData: EvalRunFile = {
+      timestamp: args.timestampIso,
+      webUrl: args.webUrl,
+      apiUrl: args.apiUrl,
+      allowClosed: args.allowClosed,
+      stoppedEarlyReason: null,
+      summary: computeSummary(args.existingResults),
+      results: args.existingResults,
+      extraFlows: flowResults,
+      extraFlowsSummary: computeExtraFlowsSummary(flowResults),
+    };
+    writeEvalOutputs(args.evalsDir, args.timestampFileName, runData);
+
+    if (result.status === "infra_error") {
+      consecutiveInfraErrors += 1;
+      if (consecutiveInfraErrors >= MAX_CONSECUTIVE_QUOTA_ERRORS) {
+        console.error(
+          "Stopped extra flows after 3 consecutive 429/503/timeout errors. Try again later after quota resets (about 13:30 IST).",
+        );
+        break;
+      }
+    } else {
+      consecutiveInfraErrors = 0;
+    }
+
+    if (i < EXTRA_FLOWS.length - 1 && args.delayMs > 0) {
+      await sleep(args.delayMs);
+    }
+  }
+
+  return flowResults;
+}
+
 async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2));
   const webUrl = (process.env.WEB_URL?.trim() || DEFAULT_WEB_URL).replace(/\/+$/, "");
@@ -253,6 +462,51 @@ async function main(): Promise<void> {
       "Run between 10:00 and 23:00 IST, set TEST_NOW_IST locally, or pass --allow-closed to continue anyway.",
     );
     process.exit(1);
+  }
+
+  const timestampIso = new Date().toISOString();
+  const fileStamp = timestampIso.replace(/[:.]/g, "-");
+  const timestampFileName = `${fileStamp}.json`;
+
+  if (opts.flowsOnly) {
+    console.log(`Twiggy Genie Eval Runner (--flows)`);
+    console.log(`WEB_URL: ${webUrl}`);
+    console.log(`API_URL: ${apiUrl}`);
+    console.log("");
+    const existing = opts.resume ? (findLatestPartialResults(evalsDir)?.results ?? []) : [];
+    const flowResults = await runExtraFlows({
+      webUrl,
+      apiUrl,
+      evalsDir,
+      timestampIso,
+      timestampFileName,
+      allowClosed: opts.allowClosed,
+      delayMs: opts.delayMs,
+      dataset,
+      existingResults: existing,
+    });
+    const fsumm = computeExtraFlowsSummary(flowResults);
+    const finalRun: EvalRunFile = {
+      timestamp: timestampIso,
+      webUrl,
+      apiUrl,
+      allowClosed: opts.allowClosed,
+      stoppedEarlyReason: null,
+      summary: computeSummary(existing),
+      results: existing,
+      extraFlows: flowResults,
+      extraFlowsSummary: fsumm,
+    };
+    const paths = writeEvalOutputs(evalsDir, timestampFileName, finalRun);
+    console.log("");
+    console.log(
+      `Extra flows summary: ${fsumm.passed}/${fsumm.runCount} passed (${fsumm.passRatePercent}%), ${fsumm.setupFailed} setup failed, ${fsumm.infraErrors} infra error (not run)`,
+    );
+    console.log(`Report: ${paths.reportPath}`);
+    if (fsumm.failed > 0 || fsumm.setupFailed > 0) {
+      process.exit(1);
+    }
+    return;
   }
 
   let existingResults: IntentRunRecord[] = [];
@@ -279,9 +533,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  const timestampIso = new Date().toISOString();
-  const fileStamp = timestampIso.replace(/[:.]/g, "-");
-  const timestampFileName = `${fileStamp}.json`;
   const results: IntentRunRecord[] = [...existingResults];
   let stoppedEarlyReason: string | null = null;
   let consecutiveQuotaErrors = 0;

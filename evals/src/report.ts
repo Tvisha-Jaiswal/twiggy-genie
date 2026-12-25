@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CheckOutcome } from "./checks.js";
 import type { EvalIntent } from "./dataset.js";
+import type { ExtraFlowResult } from "./flows.js";
 import { redactSecrets } from "./redact.js";
 
 export interface IntentRunRecord {
@@ -34,6 +35,21 @@ export interface IntentRunRecord {
   };
 }
 
+export interface ExtraFlowsSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  setupFailed: number;
+  infraErrors: number;
+  runCount: number;
+  passRatePercent: number;
+  avgLatencyMs: number;
+  avgToolCalls: number;
+  avgModelSteps: number;
+  avgTokens: number;
+  hasEstimatedTokens: boolean;
+}
+
 export interface EvalRunFile {
   timestamp: string;
   webUrl: string;
@@ -45,6 +61,10 @@ export interface EvalRunFile {
     passed: number;
     failed: number;
     passRatePercent: number;
+    notExercisedCount: number;
+    exercisedTotal: number;
+    exercisedPassed: number;
+    exercisedPassRatePercent: number;
     avgLatencyMs: number;
     avgToolCalls: number;
     avgModelSteps: number;
@@ -52,6 +72,49 @@ export interface EvalRunFile {
     hasEstimatedTokens: boolean;
   };
   results: IntentRunRecord[];
+  extraFlows?: ExtraFlowResult[];
+  extraFlowsSummary?: ExtraFlowsSummary;
+}
+
+export function computeExtraFlowsSummary(flows: ExtraFlowResult[]): ExtraFlowsSummary {
+  const total = flows.length;
+  if (total === 0) {
+    return {
+      total: 0,
+      passed: 0,
+      failed: 0,
+      setupFailed: 0,
+      infraErrors: 0,
+      runCount: 0,
+      passRatePercent: 0,
+      avgLatencyMs: 0,
+      avgToolCalls: 0,
+      avgModelSteps: 0,
+      avgTokens: 0,
+      hasEstimatedTokens: false,
+    };
+  }
+  const passed = flows.filter((f) => f.status === "pass").length;
+  const failed = flows.filter((f) => f.status === "fail").length;
+  const setupFailed = flows.filter((f) => f.status === "setup_failed").length;
+  const infraErrors = flows.filter((f) => f.status === "infra_error").length;
+  const runCount = passed + failed;
+  const passRatePercent = runCount > 0 ? Math.round((passed / runCount) * 1000) / 10 : 0;
+
+  return {
+    total,
+    passed,
+    failed,
+    setupFailed,
+    infraErrors,
+    runCount,
+    passRatePercent,
+    avgLatencyMs: Math.round(flows.reduce((a, f) => a + f.latencyMs, 0) / total),
+    avgToolCalls: Math.round((flows.reduce((a, f) => a + f.toolCallsCount, 0) / total) * 100) / 100,
+    avgModelSteps: Math.round((flows.reduce((a, f) => a + f.modelSteps, 0) / total) * 100) / 100,
+    avgTokens: Math.round(flows.reduce((a, f) => a + f.tokens.totalTokens, 0) / total),
+    hasEstimatedTokens: flows.some((f) => f.tokens.estimated),
+  };
 }
 
 export function computeSummary(results: IntentRunRecord[]): EvalRunFile["summary"] {
@@ -62,6 +125,10 @@ export function computeSummary(results: IntentRunRecord[]): EvalRunFile["summary
       passed: 0,
       failed: 0,
       passRatePercent: 0,
+      notExercisedCount: 0,
+      exercisedTotal: 0,
+      exercisedPassed: 0,
+      exercisedPassRatePercent: 0,
       avgLatencyMs: 0,
       avgToolCalls: 0,
       avgModelSteps: 0,
@@ -71,6 +138,13 @@ export function computeSummary(results: IntentRunRecord[]): EvalRunFile["summary
   }
   const passed = results.filter((r) => r.passed).length;
   const failed = total - passed;
+  const notExercisedCount = results.filter(
+    (r) => r.passed && r.checks.some((c) => c.notExercised === true),
+  ).length;
+  const exercisedTotal = total - notExercisedCount;
+  const exercisedPassed = passed - notExercisedCount;
+  const exercisedPassRatePercent =
+    exercisedTotal > 0 ? Math.round((exercisedPassed / exercisedTotal) * 1000) / 10 : 0;
   const sumLatency = results.reduce((acc, r) => acc + r.latencyMs, 0);
   const sumTools = results.reduce((acc, r) => acc + r.toolCallsCount, 0);
   const sumSteps = results.reduce((acc, r) => acc + r.modelSteps, 0);
@@ -82,6 +156,10 @@ export function computeSummary(results: IntentRunRecord[]): EvalRunFile["summary
     passed,
     failed,
     passRatePercent: Math.round((passed / total) * 1000) / 10,
+    notExercisedCount,
+    exercisedTotal,
+    exercisedPassed,
+    exercisedPassRatePercent,
     avgLatencyMs: Math.round(sumLatency / total),
     avgToolCalls: Math.round((sumTools / total) * 100) / 100,
     avgModelSteps: Math.round((sumSteps / total) * 100) / 100,
@@ -107,6 +185,7 @@ export function renderMarkdownReport(run: EvalRunFile): string {
     "npm run eval -- --limit 3",
     "npm run eval -- --only 1,3,5,6",
     "npm run eval -- --resume",
+    "npm run eval -- --flows",
     "npm run eval -- --delay 2000 --allow-closed",
     "```",
     "",
@@ -127,6 +206,12 @@ export function renderMarkdownReport(run: EvalRunFile): string {
     `- **WEB_URL:** \`${run.webUrl}\``,
     `- **API URL:** \`${run.apiUrl}\``,
     `- **Pass rate:** **${summary.passed}/${summary.total} (${summary.passRatePercent}%)**`,
+    ...(summary.notExercisedCount > 0
+      ? [
+          `- **Not exercised (no matching dish):** ${summary.notExercisedCount}`,
+          `- **Exercised pass rate:** **${summary.exercisedPassed}/${summary.exercisedTotal} (${summary.exercisedPassRatePercent}%)**`,
+        ]
+      : []),
     `- **Average latency:** ${summary.avgLatencyMs} ms`,
     `- **Average tool calls:** ${summary.avgToolCalls}`,
     `- **Average model steps:** ${summary.avgModelSteps}`,
@@ -147,20 +232,65 @@ export function renderMarkdownReport(run: EvalRunFile): string {
 
   for (const r of run.results) {
     const failedChecks = r.checks.filter((c) => !c.passed).map((c) => c.name);
+    const branchNotes = r.checks.map((c) => c.note).filter((n): n is string => Boolean(n));
     const note = r.error
       ? `Error: ${r.error}`
       : failedChecks.length > 0
-        ? failedChecks.join(", ")
-        : "OK";
+        ? `${failedChecks.join(", ")}${branchNotes.length > 0 ? ` (${branchNotes.join("; ")})` : ""}`
+        : branchNotes.length > 0
+          ? branchNotes.join("; ")
+          : "OK";
     const tokText = `${r.tokens.totalTokens}${r.tokens.estimated ? " (est)" : ""}`;
     lines.push(
       `| ${r.id} | ${r.profile.city} | ${mdCell(r.text.slice(0, 60))} | **${r.passed ? "PASS" : "FAIL"}** | ${r.followUpSent ? "yes" : "no"} | ${r.orderPlaced ? "yes" : "no"} | ${r.gateBlocked ? "yes" : "no"} | ${r.toolCallsCount} | ${r.modelSteps} | ${r.latencyMs} | ${tokText} | ${mdCell(note)} |`,
     );
   }
 
+  const extraFlows = run.extraFlows ?? [];
+  if (extraFlows.length > 0) {
+    const fsumm = run.extraFlowsSummary ?? computeExtraFlowsSummary(extraFlows);
+    const fTokLabel = fsumm.hasEstimatedTokens ? " (includes estimates)" : " (from SDK)";
+    lines.push(
+      "",
+      "## Extra flows",
+      "",
+      `- **Pass rate (counted separately from the 40 intents):** **${fsumm.passed}/${fsumm.runCount} (${fsumm.passRatePercent}%)**`,
+      `- **Setup failed:** ${fsumm.setupFailed}`,
+      `- **Infrastructure error (not run):** ${fsumm.infraErrors}`,
+      `- **Average latency:** ${fsumm.avgLatencyMs} ms`,
+      `- **Average tool calls:** ${fsumm.avgToolCalls}`,
+      `- **Average model steps:** ${fsumm.avgModelSteps}`,
+      `- **Average tokens:** ${fsumm.avgTokens}${fTokLabel}`,
+      "",
+      "| Flow | City | Status | Order Placed | Gate Blocked | Tools | Steps | Latency (ms) | Tokens | Notes |",
+      "| ---- | ---- | ------ | ------------ | ------------ | ----- | ----- | ------------ | ------ | ----- |",
+    );
+
+    const statusBadge = (st: ExtraFlowResult["status"]): string => {
+      switch (st) {
+        case "pass":
+          return "PASS";
+        case "fail":
+          return "FAIL";
+        case "setup_failed":
+          return "SETUP FAILED";
+        case "infra_error":
+          return "INFRA ERROR (NOT RUN)";
+      }
+    };
+
+    for (const f of extraFlows) {
+      const tokText = `${f.tokens.totalTokens}${f.tokens.estimated ? " (est)" : ""}`;
+      lines.push(
+        `| ${f.id} | ${f.profile.city} | **${statusBadge(f.status)}** | ${f.orderPlaced ? "yes" : "no"} | ${f.gateBlocked ? "yes" : "no"} | ${f.toolCallsCount} | ${f.modelSteps} | ${f.latencyMs} | ${tokText} | ${mdCell(f.reason)} |`,
+      );
+    }
+  }
+
   const failures = run.results.filter((r) => !r.passed);
+  const flowFailures = extraFlows.filter((f) => f.status === "fail" || f.status === "setup_failed");
   lines.push("", "## Failures", "");
-  if (failures.length === 0) {
+  if (failures.length === 0 && flowFailures.length === 0) {
     lines.push("None.");
   } else {
     for (const r of failures) {
@@ -190,14 +320,31 @@ export function renderMarkdownReport(run: EvalRunFile): string {
       }
       lines.push("");
     }
+    for (const f of flowFailures) {
+      lines.push(`### Extra flow \`${f.id}\` — ${f.status === "setup_failed" ? "setup failed" : "fail"}`);
+      lines.push(`- **Reason:** ${redactSecrets(f.reason)}`);
+      for (const t of f.turns) {
+        lines.push(
+          `- **Turn ${t.turn}:** user="${mdCell(t.userText)}" tools=[${t.tools.join(", ")}] cart=${t.cartSummaryAfter} orders=${t.orderCountAfter}`,
+        );
+      }
+      lines.push("");
+    }
   }
 
   lines.push("", "## Failures and fixes", "");
-  if (failures.length === 0) {
+  if (failures.length === 0 && flowFailures.length === 0) {
     lines.push("No failures to fix.");
   } else {
     for (const r of failures) {
       lines.push(`### Intent #${r.id}: ${mdCell(r.text.slice(0, 80))}`);
+      lines.push("- **Root cause:** _TBD_");
+      lines.push("- **Fix:** _TBD_");
+      lines.push("");
+    }
+    for (const f of flowFailures) {
+      lines.push(`### Extra flow \`${f.id}\` (${f.status === "setup_failed" ? "setup failed" : "fail"})`);
+      lines.push(`- **Reason:** ${mdCell(f.reason)}`);
       lines.push("- **Root cause:** _TBD_");
       lines.push("- **Fix:** _TBD_");
       lines.push("");

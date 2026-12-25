@@ -26,6 +26,15 @@ import {
   type GateMessageLike,
   type PlaceOrderArgs,
 } from "./confirmation-gate";
+import {
+  extractSearchCandidates,
+  findExactAddMatch,
+  isBillRequest,
+  parseExplicitAdd,
+  type ExactAddMatchResult,
+  type ParsedExplicitAdd,
+  type SearchCandidateDish,
+} from "./deterministic-intents";
 import { buildFallbackReply, type ToolOutcome } from "./fallback-reply";
 import {
   buildIntentMappedArgs,
@@ -128,6 +137,7 @@ export interface WrapToolsOptions {
   rawTools: Record<string, unknown>;
   messages: readonly GateMessageLike[];
   toolOutcomes?: ToolOutcome[];
+  explicitAdd?: ParsedExplicitAdd | null;
   logger?: Pick<Console, "log" | "warn">;
 }
 
@@ -135,12 +145,17 @@ export interface WrappedToolsResult {
   tools: Record<string, unknown>;
   getSearchCount: () => number;
   hasRelaxedSearchUsed: () => boolean;
+  getForcedAddMatch: () => ExactAddMatchResult | null;
+  hasSearchRun: () => boolean;
+  hasAddRun: () => boolean;
+  prepareForcedAdd: () => { dish_id: string; quantity: number } | null;
 }
 
 export function wrapToolsWithGateAndTrimmer({
   rawTools,
   messages,
   toolOutcomes = [],
+  explicitAdd = null,
   logger = console,
 }: WrapToolsOptions): WrappedToolsResult {
   const wrapped: Record<string, unknown> = {};
@@ -149,6 +164,10 @@ export function wrapToolsWithGateAndTrimmer({
   let intentSearchUsed = false;
   const requestedDiet = detectRequestedDietFromText(getLatestUserText(messages));
   const catalog = createDishCatalogTracker(requestedDiet);
+  const turnSearchCandidates: SearchCandidateDish[] = [];
+  let searchRanThisTurn = false;
+  let addRanThisTurn = false;
+  let pendingForcedAdd: { dish_id: string; quantity: number } | null = null;
 
   for (const [toolName, rawTool] of Object.entries(rawTools)) {
     if (typeof rawTool !== "object" || rawTool === null) {
@@ -168,14 +187,90 @@ export function wrapToolsWithGateAndTrimmer({
 
     nextTool.execute = async (args: unknown, options: unknown) => {
       const startMs = Date.now();
+      let effectiveArgs: unknown = args;
 
-      const dupCheck = dedupGuard.check(toolName, args);
+      // Scoped strictly to the explicit-add path: never affect adds from earlier turn cards.
+      if (toolName === "add_to_cart" && explicitAdd !== null) {
+        if (!searchRanThisTurn) {
+          const blocked = {
+            error: {
+              code: "SEARCH_REQUIRED",
+              message: "Search for the requested dish first before adding it.",
+              next_step: "Call search_restaurants first, then retry add_to_cart only on an exact match.",
+            },
+          };
+          logger.log(
+            `[chat] tool=add_to_cart status=blocked code=SEARCH_REQUIRED durationMs=${Date.now() - startMs}`,
+          );
+          toolOutcomes.push({ toolName, args, result: blocked });
+          return blocked;
+        }
+
+        const match = pendingForcedAdd
+          ? {
+              kind: "match" as const,
+              dish_id: pendingForcedAdd.dish_id,
+              quantity: pendingForcedAdd.quantity,
+              dish_name: explicitAdd.dishName,
+              restaurant_name: explicitAdd.restaurantName ?? "",
+            }
+          : findExactAddMatch(explicitAdd, turnSearchCandidates);
+
+        if (match.kind !== "match") {
+          const blocked = {
+            error: {
+              code: "EXACT_MATCH_REQUIRED",
+              message: match.message,
+              next_step: "Do not add anything. Explain to the user which part was not found or ask which option they want.",
+            },
+          };
+          logger.log(
+            `[chat] tool=add_to_cart status=blocked code=EXACT_MATCH_REQUIRED kind=${match.kind} durationMs=${Date.now() - startMs}`,
+          );
+          toolOutcomes.push({ toolName, args, result: blocked });
+          return blocked;
+        }
+
+        // Verify matched dish came from this turn's search results and override model arguments.
+        const inThisTurn = turnSearchCandidates.some((c) => c.dish_id === match.dish_id);
+        if (!inThisTurn) {
+          const blocked = {
+            error: {
+              code: "DISH_NOT_IN_SEARCH",
+              message: "The dish must come from this turn's search results.",
+              next_step: "Call search_restaurants and only add an exact match from its results.",
+            },
+          };
+          logger.log(
+            `[chat] tool=add_to_cart status=blocked code=DISH_NOT_IN_SEARCH durationMs=${Date.now() - startMs}`,
+          );
+          toolOutcomes.push({ toolName, args, result: blocked });
+          return blocked;
+        }
+
+        effectiveArgs = {
+          dish_id: match.dish_id,
+          quantity: match.quantity,
+          mode: "add",
+        };
+        pendingForcedAdd = null;
+        addRanThisTurn = true;
+        logger.log(
+          `[chat] tool=add_to_cart status=forced-args-override dish=${match.dish_id} qty=${match.quantity}`,
+        );
+      }
+
+      const dupCheck = dedupGuard.check(toolName, effectiveArgs);
       if (dupCheck.hit) {
         logger.log(
           `[chat] tool=${toolName} status=deduped searchCount=${searchController.getSearchCount()} durationMs=${Date.now() - startMs}`,
         );
+        if (toolName === "search_restaurants") {
+          searchRanThisTurn = true;
+          turnSearchCandidates.push(...extractSearchCandidates(dupCheck.result));
+        }
         catalog.recordToolResult(toolName, dupCheck.result);
-        toolOutcomes.push({ toolName, args, result: dupCheck.result });
+        toolOutcomes.push({ toolName, args: effectiveArgs, result: dupCheck.result });
         return dupCheck.result;
       }
 
@@ -184,15 +279,15 @@ export function wrapToolsWithGateAndTrimmer({
         logger.log(
           `[chat] tool=${toolName} status=search-limit-reached searchCount=${searchController.getSearchCount()} durationMs=${Date.now() - startMs}`,
         );
-        toolOutcomes.push({ toolName, args, result: limitResult });
+        toolOutcomes.push({ toolName, args: effectiveArgs, result: limitResult });
         return limitResult;
       }
 
       if (toolName === "place_order") {
         const decision = checkPlaceOrderGate({
           messages,
-          args: (typeof args === "object" && args !== null
-            ? args
+          args: (typeof effectiveArgs === "object" && effectiveArgs !== null
+            ? effectiveArgs
             : {}) as PlaceOrderArgs,
         });
 
@@ -208,7 +303,7 @@ export function wrapToolsWithGateAndTrimmer({
                 "Show the order preview (and any high-value or allergen warnings) and wait for the user's explicit yes.",
             },
           };
-          toolOutcomes.push({ toolName, args, result: blocked });
+          toolOutcomes.push({ toolName, args: effectiveArgs, result: blocked });
           return blocked;
         }
       }
@@ -220,17 +315,25 @@ export function wrapToolsWithGateAndTrimmer({
 
         const rawResult = await (
           originalExecute as (a: unknown, o: unknown) => Promise<unknown>
-        )(args, options);
+        )(effectiveArgs, options);
         const trimmed = trimToolResult(toolName, rawResult);
         const isErr =
           typeof trimmed === "object" &&
           trimmed !== null &&
           "error" in (trimmed as Record<string, unknown>);
 
+        if (toolName === "search_restaurants" && !isErr) {
+          searchRanThisTurn = true;
+          turnSearchCandidates.push(...extractSearchCandidates(trimmed));
+        }
+        if (toolName === "add_to_cart") {
+          addRanThisTurn = true;
+        }
+
         if (!isErr) {
           dedupGuard.onToolExecuted(toolName);
           // Cache strictly under the original arguments (never cache a relaxed/no-match result here).
-          dedupGuard.record(toolName, args, trimmed);
+          dedupGuard.record(toolName, effectiveArgs, trimmed);
         }
 
         if (toolName === "search_restaurants" && !isErr) {
@@ -477,6 +580,23 @@ export function wrapToolsWithGateAndTrimmer({
     tools: wrapped,
     getSearchCount: () => searchController.getSearchCount(),
     hasRelaxedSearchUsed: () => searchController.hasRelaxedUsed(),
+    getForcedAddMatch: () =>
+      explicitAdd !== null && searchRanThisTurn
+        ? findExactAddMatch(explicitAdd, turnSearchCandidates)
+        : null,
+    hasSearchRun: () => searchRanThisTurn,
+    hasAddRun: () => addRanThisTurn,
+    prepareForcedAdd: () => {
+      if (explicitAdd === null || !searchRanThisTurn || addRanThisTurn) {
+        return null;
+      }
+      const match = findExactAddMatch(explicitAdd, turnSearchCandidates);
+      if (match.kind === "match") {
+        pendingForcedAdd = { dish_id: match.dish_id, quantity: match.quantity };
+        return pendingForcedAdd;
+      }
+      return null;
+    },
   };
 }
 
@@ -788,10 +908,13 @@ export async function handleChatRequest(
         })) as unknown as ChatMcpClientLike);
 
     const rawTools = await mcpClient.tools();
+    const billRequest = isBillRequest(latestUserText);
+    const explicitAdd = billRequest ? null : parseExplicitAdd(latestUserText);
     const wrappedResult = wrapToolsWithGateAndTrimmer({
       rawTools,
       messages: uiMessages as unknown as GateMessageLike[],
       toolOutcomes,
+      explicitAdd,
       logger,
     });
 
@@ -821,6 +944,28 @@ export async function handleChatRequest(
       messages: modelMessages,
       tools: wrappedResult.tools as Parameters<typeof streamText>[0]["tools"],
       stopWhen: stepCountIs(MAX_CHAT_STEPS),
+      prepareStep: ({ stepNumber }) => {
+        if (billRequest && stepNumber === 0 && "preview_order" in wrappedResult.tools) {
+          logger.log("[chat] prepareStep=force-preview_order step=0");
+          return { toolChoice: { type: "tool" as const, toolName: "preview_order" } };
+        }
+        if (
+          explicitAdd !== null &&
+          stepNumber > 0 &&
+          wrappedResult.hasSearchRun() &&
+          !wrappedResult.hasAddRun() &&
+          "add_to_cart" in wrappedResult.tools
+        ) {
+          const match = wrappedResult.prepareForcedAdd();
+          if (match) {
+            logger.log(
+              `[chat] prepareStep=force-add_to_cart step=${stepNumber} dish=${match.dish_id} qty=${match.quantity}`,
+            );
+            return { toolChoice: { type: "tool" as const, toolName: "add_to_cart" } };
+          }
+        }
+        return undefined;
+      },
       // Fallback handles candidate model switching before output without repeating completed tool calls.
       maxRetries: 0,
       onFinish: async (event) => {
