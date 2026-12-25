@@ -2,15 +2,22 @@ node_modules/
 .env
 .env.*
 !.env.example
-.agents/mcp_config.json
-apps/server/src/generated/prisma/
+
+# build output
+dist/
+.next/
+*.tsbuildinfo
 apps/server/dist/
+apps/server/src/generated/prisma/
 apps/web/.next/
 
+# local tooling (may hold tokens or third-party docs)
+.agents/mcp_config.json
+**/.agents/mcp_config.json
 apps/server/.agents/skills/
 apps/server/.claude/
 apps/server/.windsurf/
 apps/server/skills-lock.json
-*.tsbuildinfo
-**/.agents/mcp_config.json
+
+# eval run history (the committed reports and results-latest.json are enough)
 evals/results/
