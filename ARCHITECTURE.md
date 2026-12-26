@@ -89,7 +89,7 @@ OUT_FOR_DELIVERY, DELIVERED) or from `cancelled_at` (CANCELLED), so it survives 
   `BACKEND_URL + "/mcp"` over Streamable HTTP with `Authorization: Bearer <token>`, loads the 8 MCP
   tools (plus the Genie-only local `present_dishes` tool), and runs Vercel AI SDK `streamText` with
   Google Gemini (`GEMINI_MODEL` is required with no hard-coded default, `GEMINI_FALLBACK_MODELS` is
-  optional, plus `GEMINI_API_KEY`). It is capped at 6 steps (`maxDuration = 60`).
+  optional, plus `GEMINI_API_KEY`). It is capped at 6 steps and 3 searches per message, and the route has maxDuration = 60 seconds.
 - Language mode is detected in `src/lib/language-mode.ts` and passed as a system instruction
   (`Reply in English.` or `Reply in Hinglish.`). Current India time (`Asia/Kolkata`) is included in
   the system prompt so Genie can reason about opening hours.
@@ -151,3 +151,29 @@ OUT_FOR_DELIVERY, DELIVERED) or from `cancelled_at` (CANCELLED), so it survives 
   `OrderConfirmCard`, so the confirmation card's expiry matches the server clock.
 - Testing note: rows stored under real time are compared with the test clock, so use a
   `TEST_NOW_IST` value later than the real time on the same day.
+
+## Testing and evidence
+
+- **Unit and integration tests:** `npm test` in `apps/server` and `apps/web`. Typecheck and
+  production builds pass in both apps.
+- **MCP-level attack suite** (`evals/attacks`): talks to the server with the official MCP client
+  and per-user tokens, like an external test would. It checks auth isolation, all four diets,
+  allergens, budget rules, ticket replay and changed carts, the 2,000 rule, the 8 injected
+  restaurants, input validation, the 5-restaurant cap, a double `place_order` race, the exact
+  8-tool list and leak scanning. Last result: 12 passed, 0 failed, 1 skipped (cancel after
+  PREPARING, which needs `--slow`).
+- **End-to-end evals** (`evals`): 40 intents through the real Genie endpoint, plus 6 scripted
+  order flows. All checks are deterministic code, with no AI judging. First run 38/40. After
+  fixes 40/40 (one intent not exercised). Flows: run 1 was 5/6 (one setup failure), run 2 was 6/6.
+  Reports are in `evals/`.
+
+## Known gaps
+
+- Preference memory from past orders (G2) and pushed live tracking in chat (G3) are not built.
+  The orders page refreshes every 15 seconds instead.
+- Typed addresses are not geocoded. ETA uses saved coordinates or the city centre.
+- Logout clears the cookie but does not revoke the token (30-day expiry).
+- Genie occasionally needs a second try to add a dish by name. The server enforces the order,
+  confirmation and safety rules either way.
+- Free hosting: the backend sleeps when idle and Gemini has rate limits, so the first request can
+  be slow, and a busy model falls back to a reply written in code.
