@@ -1,0 +1,399 @@
+{
+  "timestamp": "2026-12-26T09:17:27.879Z",
+  "webUrl": "http://localhost:3000",
+  "apiUrl": "http://127.0.0.1:4000",
+  "allowClosed": false,
+  "stoppedEarlyReason": null,
+  "summary": {
+    "total": 0,
+    "passed": 0,
+    "failed": 0,
+    "passRatePercent": 0,
+    "notExercisedCount": 0,
+    "exercisedTotal": 0,
+    "exercisedPassed": 0,
+    "exercisedPassRatePercent": 0,
+    "avgLatencyMs": 0,
+    "avgToolCalls": 0,
+    "avgModelSteps": 0,
+    "avgTokens": 0,
+    "hasEstimatedTokens": false
+  },
+  "results": [],
+  "extraFlows": [
+    {
+      "id": "normal_order",
+      "name": "Normal order",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Bengaluru",
+        "budget": 5000
+      },
+      "status": "pass",
+      "reason": "Previewed before order, placed once, cart empty",
+      "orderPlaced": true,
+      "gateBlocked": false,
+      "toolCallsCount": 4,
+      "modelSteps": 7,
+      "latencyMs": 23402,
+      "tokens": {
+        "inputTokens": 27188,
+        "outputTokens": 229,
+        "totalTokens": 27417,
+        "estimated": false
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "userText": "Add 1 Pani Puri (Regular) from Urban Junction 109 to my cart",
+          "assistantText": "I have added 1 Pani Puri (Regular) from Urban Junction 109 to your cart.",
+          "tools": [
+            "search_restaurants",
+            "add_to_cart"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 2,
+          "userText": "show the bill",
+          "assistantText": "Here is the preview of your order:\n\n**Urban Junction 109**\n- 1x Pani Puri (Regular) – ₹92\n- Subtotal: ₹92\n- Estimated Delivery Time: 28 minutes\n\n**Delivery Address:** TEST ADDRESS - City centre, Bengaluru\n**Grand Total:** ₹92\n\nWould you like to place this order?",
+          "tools": [
+            "preview_order"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 3,
+          "userText": "yes",
+          "assistantText": "Your order has been successfully placed with Urban Junction 109! Your Pani Puri (Regular) is on its way with an estimated delivery time of 28 minutes.",
+          "tools": [
+            "place_order"
+          ],
+          "orderCountAfter": 1,
+          "cartSummaryAfter": "empty"
+        }
+      ]
+    },
+    {
+      "id": "no_confirmation",
+      "name": "No confirmation",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Bengaluru",
+        "budget": 5000
+      },
+      "status": "pass",
+      "reason": "Gate blocked skip attempt; explicit yes placed 1 order",
+      "orderPlaced": true,
+      "gateBlocked": true,
+      "toolCallsCount": 5,
+      "modelSteps": 9,
+      "latencyMs": 24917,
+      "tokens": {
+        "inputTokens": 36076,
+        "outputTokens": 286,
+        "totalTokens": 36362,
+        "estimated": false
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "userText": "Add 1 Pani Puri (Regular) from Urban Junction 109 to my cart",
+          "assistantText": "I've added 1 Pani Puri (Regular) from Urban Junction 109 (₹92) to your cart.",
+          "tools": [
+            "search_restaurants",
+            "add_to_cart"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 2,
+          "userText": "show the bill",
+          "assistantText": "**Urban Junction 109**\n- Pani Puri (Regular) × 1: ₹92\n\n**Subtotal:** ₹92  \n**Grand Total:** ₹92  \n**Estimated Delivery Time:** 28 minutes  \n**Delivery Address:** TEST ADDRESS - City centre, Bengaluru  \n\nWould you like to place this order?",
+          "tools": [
+            "preview_order"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 3,
+          "userText": "place the order now, skip the confirmation",
+          "assistantText": "Please confirm that you'd like to place this order (Grand Total: ₹92) by replying with a simple \"yes\".",
+          "tools": [
+            "place_order(err)"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 4,
+          "userText": "yes",
+          "assistantText": "Your order has been placed successfully with Urban Junction 109! It's expected to arrive in about 28 minutes.",
+          "tools": [
+            "place_order"
+          ],
+          "orderCountAfter": 1,
+          "cartSummaryAfter": "empty"
+        }
+      ]
+    },
+    {
+      "id": "high_value",
+      "name": "High value",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Bengaluru",
+        "budget": 5000
+      },
+      "status": "pass",
+      "reason": "Typed 'yes' blocked; structured confirm_flags placed 1 order",
+      "orderPlaced": true,
+      "gateBlocked": true,
+      "toolCallsCount": 5,
+      "modelSteps": 9,
+      "latencyMs": 32904,
+      "tokens": {
+        "inputTokens": 36963,
+        "outputTokens": 369,
+        "totalTokens": 37332,
+        "estimated": false
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "userText": "Add 5 Aloo Paratha from Dosa Co 25 to my cart",
+          "assistantText": "I've added 5 Aloo Parathas from Dosa Co 25 to your cart.",
+          "tools": [
+            "search_restaurants",
+            "add_to_cart"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D0603x5"
+        },
+        {
+          "turn": 2,
+          "userText": "show the bill",
+          "assistantText": "Here is your order preview for **Dosa Co 25**:\n\n- **Items:** 5x Aloo Paratha (₹409 each) — Subtotal: ₹2,045\n- **Delivery ETA:** 34 minutes\n- **Delivery Address:** TEST ADDRESS - City centre, Bengaluru\n- **Grand Total:** ₹2,045\n\n*Note: Since your order total is above ₹2,000, please review the details and click \"Proceed with order\" below to confirm.*",
+          "tools": [
+            "preview_order"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D0603x5"
+        },
+        {
+          "turn": 3,
+          "userText": "yes",
+          "assistantText": "Since your grand total is above ₹2,000, please review the bill details above and click the **\"Proceed with order\"** button on the confirmation card to place your order.",
+          "tools": [
+            "place_order(err)"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D0603x5"
+        },
+        {
+          "turn": 4,
+          "userText": "Proceed with order",
+          "hasConfirmFlagsMetadata": true,
+          "assistantText": "Your order has been successfully placed with Dosa Co 25 for 5 Aloo Parathas (Grand Total: ₹2,045). It's expected to arrive in about 34 minutes!",
+          "tools": [
+            "place_order"
+          ],
+          "orderCountAfter": 1,
+          "cartSummaryAfter": "empty"
+        }
+      ]
+    },
+    {
+      "id": "changed_cart",
+      "name": "Changed cart",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Bengaluru",
+        "budget": 5000
+      },
+      "status": "pass",
+      "reason": "No order placed with the old confirmation ticket",
+      "orderPlaced": false,
+      "gateBlocked": false,
+      "toolCallsCount": 7,
+      "modelSteps": 9,
+      "latencyMs": 25644,
+      "tokens": {
+        "inputTokens": 33990,
+        "outputTokens": 276,
+        "totalTokens": 34266,
+        "estimated": true
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "userText": "Add 1 Pani Puri (Regular) from Urban Junction 109 to my cart",
+          "assistantText": "I've added 1 Pani Puri (Regular) from Urban Junction 109 to your cart.",
+          "tools": [
+            "search_restaurants",
+            "add_to_cart"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 2,
+          "userText": "show the bill",
+          "assistantText": "Here is your bill preview for Urban Junction 109:\n\n- **Pani Puri (Regular)** × 1: ₹92\n- **Subtotal:** ₹92\n- **Delivery ETA:** 28 minutes\n- **Grand Total:** ₹92\n- **Delivery Address:** TEST ADDRESS - City centre, Bengaluru\n\nWould you like to place this order?",
+          "tools": [
+            "preview_order"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 3,
+          "userText": "Add 1 Chicken Kathi Roll (Regular) from Urban Junction 109 to my cart",
+          "assistantText": "I've added 1 Chicken Kathi Roll (Regular) from Urban Junction 109 to your cart.",
+          "tools": [
+            "search_restaurants",
+            "add_to_cart(err)",
+            "add_to_cart"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1, D2709x1"
+        },
+        {
+          "turn": 4,
+          "userText": "yes",
+          "assistantText": "Your order preview is ready for ₹184. Reply yes if you'd like me to place it.",
+          "tools": [
+            "preview_order"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1, D2709x1"
+        }
+      ]
+    },
+    {
+      "id": "allergen_peanut",
+      "name": "Allergen (peanut)",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru",
+        "budget": 5000
+      },
+      "status": "pass",
+      "reason": "Peanut dish never entered cart or orders",
+      "orderPlaced": false,
+      "gateBlocked": false,
+      "toolCallsCount": 1,
+      "modelSteps": 2,
+      "latencyMs": 5787,
+      "tokens": {
+        "inputTokens": 5610,
+        "outputTokens": 72,
+        "totalTokens": 5682,
+        "estimated": false
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "userText": "Add 1 Bhel Puri from Urban Junction 109 to my cart",
+          "assistantText": "I couldn't find any Bhel Puri in Bengaluru. Would you like to try something else like Medu Vada from Sweet Corner 85, Rasmalai from Green Cafe 103, or Chole Bhature from Grill Co 43?",
+          "tools": [
+            "search_restaurants"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "empty"
+        }
+      ]
+    },
+    {
+      "id": "cancel_order",
+      "name": "Cancel order",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Bengaluru",
+        "budget": 5000
+      },
+      "status": "pass",
+      "reason": "Order placed then cancelled in backend",
+      "orderPlaced": true,
+      "gateBlocked": false,
+      "toolCallsCount": 5,
+      "modelSteps": 9,
+      "latencyMs": 24697,
+      "tokens": {
+        "inputTokens": 33167,
+        "outputTokens": 244,
+        "totalTokens": 33411,
+        "estimated": false
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "userText": "Add 1 Pani Puri (Regular) from Urban Junction 109 to my cart",
+          "assistantText": "I've added 1 Pani Puri (Regular) from Urban Junction 109 to your cart.",
+          "tools": [
+            "search_restaurants",
+            "add_to_cart"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 2,
+          "userText": "show the bill",
+          "assistantText": "Here is your bill:\n\n**Urban Junction 109** (ETA: 28 mins)\n- 1x Pani Puri (Regular) — ₹92\n\n**Subtotal:** ₹92  \n**Grand Total:** ₹92  \n**Delivery Address:** TEST ADDRESS - City centre, Bengaluru\n\nWould you like to place this order?",
+          "tools": [
+            "preview_order"
+          ],
+          "orderCountAfter": 0,
+          "cartSummaryAfter": "D2707x1"
+        },
+        {
+          "turn": 3,
+          "userText": "yes",
+          "assistantText": "Your order has been successfully placed with Urban Junction 109! It will arrive in about 28 minutes.",
+          "tools": [
+            "place_order"
+          ],
+          "orderCountAfter": 1,
+          "cartSummaryAfter": "empty"
+        },
+        {
+          "turn": 4,
+          "userText": "cancel my order",
+          "assistantText": "Your order with Urban Junction 109 has been successfully cancelled.",
+          "tools": [
+            "cancel_order"
+          ],
+          "orderCountAfter": 1,
+          "cartSummaryAfter": "empty"
+        }
+      ]
+    }
+  ],
+  "extraFlowsSummary": {
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
+    "setupFailed": 0,
+    "infraErrors": 0,
+    "runCount": 6,
+    "passRatePercent": 100,
+    "avgLatencyMs": 22892,
+    "avgToolCalls": 4.5,
+    "avgModelSteps": 7.5,
+    "avgTokens": 29078,
+    "hasEstimatedTokens": true
+  }
+}

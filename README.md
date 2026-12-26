@@ -127,19 +127,18 @@ through the real `/api/chat` endpoint. Every check is deterministic code, with n
 
 | Metric | Result |
 |---|---|
-| First full run (before fixes) | 38 of 40 passed (95%). Failures: #4 and #5 |
-| Average latency (first run) | about 7.9 s per intent |
-| Average tool calls (first run) | 1.73 per intent |
-| Average model steps (first run) | 2.73 per intent |
-| Average tokens (first run) | about 8,500 per intent, reported by the SDK |
-| Failure #4 after fix | pass (rerun of the six related intents: 6 of 6) |
-| Failure #5 after fix | pass (the check was too strict, see below) |
-| Extra order flows | 6 of 6 passed |
-| Cost | Gemini free tier, actual spend 0. Estimate = tokens x `PRICE_IN_PER_M` / `PRICE_OUT_PER_M` |
+| First full run (before fixes) | 38 of 40 passed (95%). Failures: #4 and #5. Average latency about 7.9 s, 1.73 tool calls, about 8,500 tokens per intent |
+| Final full run (after fixes) | 40 of 40 passed. 39 of 39 exercised, 1 not exercised (#5: Pune has no paneer biryani) |
+| Average latency (final run) | about 6.2 s per intent |
+| Average tool calls (final run) | 1.6 per intent |
+| Average model steps (final run) | 2.5 per intent |
+| Average tokens (final run) | about 7,600 per intent (3 of the 40 are estimates, not SDK counts) |
+| Extra order flows | Run 1: 5 of 6 (1 setup failure: Genie did not add the dish, so that flow never reached its check). Run 2: 6 of 6 |
+| Cost | Not computed by the runner. Tokens are reported above. Gemini free tier, actual spend 0 |
 
-Reports: `evals/REPORT-first-run.md` (before fixes), `evals/REPORT-intents.md` (final intents run)
-and `evals/REPORT-flows.md` (final flows run). Constraint violations are listed per intent in those
-reports.
+Reports: `evals/REPORT-first-run.md` (before fixes), `evals/REPORT-intents.md` and `evals/REPORT.md`
+(final intents run), `evals/REPORT-flows.md` (flows run 1) and `evals/REPORT-flows-run2.md`
+(flows run 2). Failed checks are listed per intent in those reports.
 
 **One failure and what changed.**
 Intent #4, "something nice": Genie searched and showed desserts instead of asking a question. The
@@ -152,9 +151,12 @@ nothing. The check was too strict. It now separates "asked for confirmation" fro
 
 The extra order flows then found that "show the bill" sometimes called `view_cart` instead of
 `preview_order`, and that "add X from Y" sometimes stopped after the search. Both are now routed in
-code. After that, all 6 flows pass: a normal order, skipping the confirmation (blocked), a
-high-value order (typed yes blocked, card click places it), a changed cart (old ticket useless),
-a peanut allergy (never reaches the cart), and a cancel.
+code. After that, the flows pass: a normal order, skipping the confirmation (blocked), a high-value
+order (typed yes blocked, card click places it), a changed cart (old ticket useless), a peanut
+allergy (never reaches the cart) and a cancel. The first flows run had one setup failure (Genie
+searched but did not add the dish, so the flow never reached its check), and a second run passed
+6 of 6. Adding a dish by name is routed in code, but the model can occasionally stop after the
+search.
 
 ## Guardrail attack suite
 
@@ -171,8 +173,8 @@ restaurants, input validation, the 5-restaurant cap, a double `place_order` race
 (exactly 8), and leak scanning (no stack traces, paths or SQL in errors).
 
 Last clean run (local server, during open hours): 12 passed, 0 failed, 1 skipped (cancel after
-PREPARING, needs `--slow`). Report: `evals/attacks/REPORT.md`. Run it during open hours: at night
-some checks have nothing to inspect and report "few restaurants open".
+PREPARING, needs `--slow`). Report: `evals/attacks/REPORT.md`. Run it during open hours (10:00 to 23:00 IST): at night most restaurants are closed, so some
+checks cannot inspect anything.
 
 ## Feature status
 
@@ -202,6 +204,8 @@ some checks have nothing to inspect and report "few restaurants open".
   fallback model and code-written replies reduce the impact.
 - Chat history is kept in the browser (localStorage), per user.
 - Search returns at most 20 results (our choice, to keep tool output small).
+- Genie sometimes needs a second try to add a dish by name. The server enforces the order,
+  confirmation and safety rules either way.
 
 ## AI usage log
 

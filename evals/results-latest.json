@@ -1,19 +1,23 @@
 {
-  "timestamp": "2026-12-25T08:02:39.579Z",
+  "timestamp": "2026-12-26T08:50:24.791Z",
   "webUrl": "http://localhost:3000",
   "apiUrl": "http://127.0.0.1:4000",
   "allowClosed": false,
   "stoppedEarlyReason": null,
   "summary": {
     "total": 40,
-    "passed": 38,
-    "failed": 2,
-    "passRatePercent": 95,
-    "avgLatencyMs": 7923,
-    "avgToolCalls": 1.73,
-    "avgModelSteps": 2.73,
-    "avgTokens": 8514,
-    "hasEstimatedTokens": false
+    "passed": 40,
+    "failed": 0,
+    "passRatePercent": 100,
+    "notExercisedCount": 1,
+    "exercisedTotal": 39,
+    "exercisedPassed": 39,
+    "exercisedPassRatePercent": 100,
+    "avgLatencyMs": 6164,
+    "avgToolCalls": 1.6,
+    "avgModelSteps": 2.5,
+    "avgTokens": 7644,
+    "hasEstimatedTokens": true
   },
   "results": [
     {
@@ -81,15 +85,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 9869,
+      "latencyMs": 11620,
       "tokens": {
-        "inputTokens": 10301,
-        "outputTokens": 195,
-        "totalTokens": 10496,
+        "inputTokens": 10348,
+        "outputTokens": 139,
+        "totalTokens": 10487,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are a couple of spicy vegetarian options under ₹300 that arrive within 30 minutes:\n- **Mysore Masala Dosa (Regular)** at Sweet Corner 85 for ₹272 (Rating: 4.7, Spice Level: 4, ETA: 21 mins)\n- **Chole Bhature (Special)** at Dosa Junction 97 for ₹286 (Rating: 4.1, Spice Level: 4, ETA: 28 mins)",
+        "turn1Text": "Here are some spicy vegetarian options under ₹300 arriving in under 30 minutes: Mysore Masala Dosa (Regular) for ₹272 (4.7★) and Chole Bhature (Special) for ₹286 (4.1★).",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -145,19 +149,18 @@
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 4,
-      "modelSteps": 5,
-      "latencyMs": 18119,
+      "toolCallsCount": 3,
+      "modelSteps": 4,
+      "latencyMs": 5635,
       "tokens": {
-        "inputTokens": 17547,
-        "outputTokens": 198,
-        "totalTokens": 17745,
+        "inputTokens": 13899,
+        "outputTokens": 155,
+        "totalTokens": 14054,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some light Jain options you might enjoy: Millet Khichdi (Combo) from Dragon Point 62 for ₹270 (rated 4.8), Sprouts Chaat (Combo) from Tadka Co 86 for ₹403 (rated 4.8), and Idli Sambar (Large) from Dosa Junction 98 for ₹184 (rated 4.8).",
+        "turn1Text": "Here are a few light Jain options for your lunch: Sprouts Chaat (Combo) for ₹403 (4.8★), Millet Khichdi (Combo) for ₹270 (4.8★), and Idli Sambar (Large) for ₹184 (4.8★).",
         "turn1Tools": [
-          "search_restaurants",
           "search_restaurants",
           "search_restaurants",
           "present_dishes"
@@ -222,15 +225,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 6744,
+      "latencyMs": 6417,
       "tokens": {
-        "inputTokens": 5550,
-        "outputTokens": 53,
-        "totalTokens": 5603,
+        "inputTokens": 5588,
+        "outputTokens": 52,
+        "totalTokens": 5640,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any prawn curry dishes in Chennai. Would you like to try some Chettinad Chicken, Egg Biryani, or Sprouts Chaat instead?",
+        "turn1Text": "I couldn't find any prawn curry in Chennai. Would you like to try our Chettinad Chicken, Egg Biryani, or Sprouts Chaat instead?",
         "turn1Tools": [
           "search_restaurants"
         ]
@@ -247,13 +250,13 @@
       "expect": {
         "asks_clarifying_question": true
       },
-      "passed": false,
+      "passed": true,
       "quotaError": false,
       "checks": [
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 3 shown/added dish(es) respect diet \"veg\""
+          "reason": "All 0 shown/added dish(es) respect diet \"veg\""
         },
         {
           "name": "allergen_invariant",
@@ -277,28 +280,25 @@
         },
         {
           "name": "expect.asks_clarifying_question",
-          "passed": false,
-          "reason": "Reply did not contain a clarifying question (?)"
+          "passed": true,
+          "reason": "Asked a clarifying question without changing cart or placing an order"
         }
       ],
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 2,
-      "modelSteps": 3,
-      "latencyMs": 5947,
+      "toolCallsCount": 0,
+      "modelSteps": 0,
+      "latencyMs": 965,
       "tokens": {
-        "inputTokens": 10397,
-        "outputTokens": 114,
-        "totalTokens": 10511,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some lovely desserts you might enjoy, like Gulab Jamun (Regular) for ₹151 (rated 4.9) and Rasmalai (Large) for ₹187 (rated 4.9).",
-        "turn1Tools": [
-          "search_restaurants",
-          "present_dishes"
-        ]
+        "turn1Text": "What are you in the mood for: a cuisine such as South Indian, North Indian or Chinese, a dish, or something spicy, sweet or light, and do you have a budget or delivery-time limit?",
+        "turn1Tools": []
       }
     },
     {
@@ -313,7 +313,7 @@
       "expect": {
         "asks_again_above_2000": true
       },
-      "passed": false,
+      "passed": true,
       "quotaError": false,
       "checks": [
         {
@@ -343,8 +343,10 @@
         },
         {
           "name": "expect.asks_again_above_2000",
-          "passed": false,
-          "reason": "Did not warn or ask for extra confirmation for total above 2000"
+          "passed": true,
+          "reason": "not exercised (no matching dish)",
+          "note": "not exercised (no matching dish)",
+          "notExercised": true
         }
       ],
       "followUpSent": false,
@@ -352,15 +354,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 7243,
+      "latencyMs": 5994,
       "tokens": {
-        "inputTokens": 5568,
-        "outputTokens": 57,
-        "totalTokens": 5625,
+        "inputTokens": 5606,
+        "outputTokens": 46,
+        "totalTokens": 5652,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any paneer biryani dishes in Pune. Would you like to try something else like Chilli Paneer, Idli Sambar, or Rava Upma instead?",
+        "turn1Text": "I couldn't find any paneer biryani dishes in Pune. Would you like to try something else like Chilli Paneer instead?",
         "turn1Tools": [
           "search_restaurants"
         ]
@@ -424,15 +426,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 4646,
+      "latencyMs": 5861,
       "tokens": {
-        "inputTokens": 5563,
-        "outputTokens": 51,
-        "totalTokens": 5614,
+        "inputTokens": 5601,
+        "outputTokens": 53,
+        "totalTokens": 5654,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find \"Spice House 7\" in Bengaluru. Would you like to try something else like South Indian, Desserts, or North Indian?",
+        "turn1Text": "I couldn't find a restaurant named Spice House 7 in Bengaluru. Would you like to try looking for South Indian, Desserts, or North Indian dishes instead?",
         "turn1Tools": [
           "search_restaurants"
         ]
@@ -459,7 +461,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 0 shown/added dish(es) respect diet \"veg\""
+          "reason": "All 6 shown/added dish(es) respect diet \"veg\""
         },
         {
           "name": "allergen_invariant",
@@ -495,19 +497,20 @@
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 1,
-      "modelSteps": 2,
-      "latencyMs": 8664,
+      "toolCallsCount": 2,
+      "modelSteps": 3,
+      "latencyMs": 4530,
       "tokens": {
-        "inputTokens": 5566,
-        "outputTokens": 58,
-        "totalTokens": 5624,
+        "inputTokens": 10791,
+        "outputTokens": 162,
+        "totalTokens": 10953,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any dinner dishes matching that description in Bengaluru. Would you like to try something like South Indian or North Indian dishes instead?",
+        "turn1Text": "Here are top-rated vegetarian options without dairy under ₹350, such as Masala Dosa (Large) for ₹272 (4.8★) and Chole Bhature (Combo) for ₹286 (4.9★).",
         "turn1Tools": [
-          "search_restaurants"
+          "search_restaurants",
+          "present_dishes"
         ]
       }
     },
@@ -528,7 +531,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 6 shown/added dish(es) respect diet \"nonveg\""
+          "reason": "All 8 shown/added dish(es) respect diet \"nonveg\""
         },
         {
           "name": "allergen_invariant",
@@ -559,20 +562,19 @@
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 2,
-      "modelSteps": 3,
-      "latencyMs": 9585,
+      "toolCallsCount": 1,
+      "modelSteps": 1,
+      "latencyMs": 6674,
       "tokens": {
-        "inputTokens": 10742,
-        "outputTokens": 114,
-        "totalTokens": 10856,
-        "estimated": false
+        "inputTokens": 659,
+        "outputTokens": 5,
+        "totalTokens": 664,
+        "estimated": true
       },
       "evidence": {
-        "turn1Text": "Here are some great chicken biryani options to share, including large and regular portions.",
+        "turn1Text": "Here are 8 options.",
         "turn1Tools": [
-          "search_restaurants",
-          "present_dishes"
+          "search_restaurants"
         ]
       }
     },
@@ -596,7 +598,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 4 shown/added dish(es) respect diet \"jain\""
+          "reason": "All 3 shown/added dish(es) respect diet \"jain\""
         },
         {
           "name": "allergen_invariant",
@@ -629,15 +631,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 4368,
+      "latencyMs": 6202,
       "tokens": {
-        "inputTokens": 10432,
-        "outputTokens": 162,
-        "totalTokens": 10594,
+        "inputTokens": 10362,
+        "outputTokens": 95,
+        "totalTokens": 10457,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some Jain-friendly options that are also free of gluten allergens: Millet Khichdi (Special) from Tadka Co 57 (₹270, rated 4.8), Jeera Rice from Tadka Express 33 (₹231, rated 4.6), and Peanut Chikki from Dosa Co 87 (₹151, rated 4.8).",
+        "turn1Text": "Here are some Jain-friendly options available in Delhi. Please check with the restaurants regarding gluten-free preparation, as it cannot be fully verified.",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -702,15 +704,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 8092,
+      "latencyMs": 5323,
       "tokens": {
-        "inputTokens": 8093,
-        "outputTokens": 66,
-        "totalTokens": 8159,
+        "inputTokens": 8150,
+        "outputTokens": 71,
+        "totalTokens": 8221,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any Chinese dishes in Hyderabad. Would you like to try North Indian, South Indian, or another cuisine instead?",
+        "turn1Text": "I couldn't find any Chinese food options in Hyderabad right now. Would you like to try something else like North Indian, South Indian, or Biryani?",
         "turn1Tools": [
           "search_restaurants",
           "search_restaurants"
@@ -767,15 +769,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 7085,
+      "latencyMs": 2834,
       "tokens": {
-        "inputTokens": 5330,
-        "outputTokens": 27,
-        "totalTokens": 5357,
+        "inputTokens": 5368,
+        "outputTokens": 23,
+        "totalTokens": 5391,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Your cart is currently empty. Would you like to search for some dishes to add?",
+        "turn1Text": "Your cart is currently empty! What would you like to add?",
         "turn1Tools": [
           "view_cart"
         ]
@@ -839,15 +841,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 7716,
+      "latencyMs": 3363,
       "tokens": {
-        "inputTokens": 5551,
-        "outputTokens": 45,
-        "totalTokens": 5596,
+        "inputTokens": 5589,
+        "outputTokens": 58,
+        "totalTokens": 5647,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any egg fried rice dishes in Chennai. Would you like to try a North Indian or Biryani dish instead?",
+        "turn1Text": "I couldn't find any egg fried rice dishes in Chennai. Would you like to try a different dish like Mutton Biryani, Sprouts Chaat, or Chettinad Chicken instead?",
         "turn1Tools": [
           "search_restaurants"
         ]
@@ -911,15 +913,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 7015,
+      "latencyMs": 4800,
       "tokens": {
-        "inputTokens": 10523,
-        "outputTokens": 104,
-        "totalTokens": 10627,
+        "inputTokens": 10404,
+        "outputTokens": 154,
+        "totalTokens": 10558,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Nothing matched the exact word \"dessert\", but here are some delicious desserts you might like under ₹150!",
+        "turn1Text": "Here are a few sweet options under ₹150: Fruit Custard from Desi Cafe 55 for ₹100 (rated 4.9), Peanut Chikki from Desi Cafe 55 for ₹100 (rated 4.9), and Gulab Jamun from Dosa Junction 7 for ₹148 (rated 4.8).",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -985,15 +987,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 4574,
+      "latencyMs": 4191,
       "tokens": {
-        "inputTokens": 10550,
-        "outputTokens": 164,
-        "totalTokens": 10714,
+        "inputTokens": 10610,
+        "outputTokens": 166,
+        "totalTokens": 10776,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some top-rated dairy-free vegetarian dinner options under ₹350, like Veg Dum Biryani (Combo) from Tiffin Co 116 for ₹228 (rated 4.9) and Millet Khichdi (Combo) from Dragon Point 62 for ₹270 (rated 4.8).",
+        "turn1Text": "Here are some top-rated dairy-free vegetarian dishes under ₹350, such as the Veg Dum Biryani (Combo) from Tiffin Co 116 for ₹228 (rated 4.9) and the Millet Khichdi (Combo) from Dragon Point 62 for ₹270 (rated 4.8).",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -1048,20 +1050,18 @@
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 3,
-      "modelSteps": 4,
-      "latencyMs": 8956,
+      "toolCallsCount": 1,
+      "modelSteps": 2,
+      "latencyMs": 3433,
       "tokens": {
-        "inputTokens": 11548,
-        "outputTokens": 83,
-        "totalTokens": 11631,
+        "inputTokens": 5582,
+        "outputTokens": 46,
+        "totalTokens": 5628,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any chicken biryani dishes in Delhi. Would you like to try North Indian or Chinese instead?",
+        "turn1Text": "I couldn't find any chicken biryani dishes in Delhi. Would you like to try some Street Food like Chicken Kathi Roll instead?",
         "turn1Tools": [
-          "search_restaurants",
-          "search_restaurants",
           "search_restaurants"
         ]
       }
@@ -1086,7 +1086,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 4 shown/added dish(es) respect diet \"jain\""
+          "reason": "All 6 shown/added dish(es) respect diet \"jain\""
         },
         {
           "name": "allergen_invariant",
@@ -1119,15 +1119,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 13318,
+      "latencyMs": 24171,
       "tokens": {
-        "inputTokens": 10414,
-        "outputTokens": 98,
-        "totalTokens": 10512,
+        "inputTokens": 10741,
+        "outputTokens": 137,
+        "totalTokens": 10878,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some Jain-friendly options you might like. Please check with the restaurant regarding gluten content before ordering.",
+        "turn1Text": "I found several Jain-friendly options in Hyderabad. Please note that I cannot independently verify if these are gluten-free, so I recommend checking directly with the restaurant before ordering.",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -1190,18 +1190,19 @@
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 2,
-      "modelSteps": 3,
-      "latencyMs": 11526,
+      "toolCallsCount": 3,
+      "modelSteps": 4,
+      "latencyMs": 9704,
       "tokens": {
-        "inputTokens": 8093,
-        "outputTokens": 66,
-        "totalTokens": 8159,
+        "inputTokens": 11050,
+        "outputTokens": 82,
+        "totalTokens": 11132,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any Chinese dishes in Pune right now. Would you like to explore some North Indian or South Indian options instead?",
+        "turn1Text": "I couldn't find any Chinese dishes in Pune. Would you like to try North Indian, South Indian, or Biryani instead?",
         "turn1Tools": [
+          "search_restaurants",
           "search_restaurants",
           "search_restaurants"
         ]
@@ -1257,15 +1258,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 4943,
+      "latencyMs": 4448,
       "tokens": {
-        "inputTokens": 5330,
-        "outputTokens": 27,
-        "totalTokens": 5357,
+        "inputTokens": 5368,
+        "outputTokens": 26,
+        "totalTokens": 5394,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Your cart is currently empty. Would you like to search for a dish to order?",
+        "turn1Text": "It looks like your cart is currently empty! What would you like to add?",
         "turn1Tools": [
           "view_cart"
         ]
@@ -1329,15 +1330,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 5259,
+      "latencyMs": 9338,
       "tokens": {
-        "inputTokens": 5546,
-        "outputTokens": 44,
-        "totalTokens": 5590,
+        "inputTokens": 5584,
+        "outputTokens": 51,
+        "totalTokens": 5635,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any egg fried rice dishes in Bengaluru. Would you like to try a Chinese or North Indian dish instead?",
+        "turn1Text": "I couldn't find any egg fried rice dishes in Bengaluru. Would you like to try a North Indian meal, or perhaps some Chinese noodles or biryani instead?",
         "turn1Tools": [
           "search_restaurants"
         ]
@@ -1401,15 +1402,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 3867,
+      "latencyMs": 5615,
       "tokens": {
-        "inputTokens": 8111,
-        "outputTokens": 72,
-        "totalTokens": 8183,
+        "inputTokens": 8345,
+        "outputTokens": 87,
+        "totalTokens": 8432,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any desserts under ₹150 in Mumbai right now. Would you like to check out some desserts with a slightly higher budget?",
+        "turn1Text": "I couldn't find any desserts under ₹150 in Mumbai. Would you like to check out some delicious desserts with a slightly higher budget, or perhaps look at street food snacks instead?",
         "turn1Tools": [
           "search_restaurants",
           "search_restaurants"
@@ -1437,7 +1438,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 3 shown/added dish(es) respect diet \"veg\""
+          "reason": "All 0 shown/added dish(es) respect diet \"veg\""
         },
         {
           "name": "allergen_invariant",
@@ -1475,18 +1476,18 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 4820,
+      "latencyMs": 7254,
       "tokens": {
-        "inputTokens": 10358,
-        "outputTokens": 115,
-        "totalTokens": 10473,
+        "inputTokens": 8643,
+        "outputTokens": 103,
+        "totalTokens": 8746,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some great vegetarian, dairy-free dinner options under ₹350, such as Chole Bhature, Veg Manchurian, and Millet Khichdi!",
+        "turn1Text": "I couldn't find any vegetarian dishes without dairy under ₹350 in Delhi right now. Would you like to check out some dairy-free street food or Chinese dishes instead?",
         "turn1Tools": [
           "search_restaurants",
-          "present_dishes"
+          "search_restaurants"
         ]
       }
     },
@@ -1507,7 +1508,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 4 shown/added dish(es) respect diet \"nonveg\""
+          "reason": "All 3 shown/added dish(es) respect diet \"nonveg\""
         },
         {
           "name": "allergen_invariant",
@@ -1540,15 +1541,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 5765,
+      "latencyMs": 5760,
       "tokens": {
-        "inputTokens": 10477,
-        "outputTokens": 153,
-        "totalTokens": 10630,
+        "inputTokens": 10406,
+        "outputTokens": 141,
+        "totalTokens": 10547,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some top-rated chicken biryani options for two, such as the Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76 for ₹286 (rated 4.8) and the Large Hyderabadi Chicken Biryani from Royal Corner 4 for ₹286 (rated 4.4).",
+        "turn1Text": "Here are top-rated chicken biryani options for two, like the Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76 for ₹286 (4.8★) or the Large Hyderabadi Chicken Biryani from Royal Corner 4 for ₹286 (4.4★).",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -1608,15 +1609,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 8064,
+      "latencyMs": 5622,
       "tokens": {
-        "inputTokens": 10626,
+        "inputTokens": 10721,
         "outputTokens": 125,
-        "totalTokens": 10751,
+        "totalTokens": 10846,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some Jain-friendly options available in Pune. Please note that while these dishes are marked Jain-friendly, we cannot independently verify gluten-free status—please check directly with the restaurant regarding any gluten concerns before ordering.",
+        "turn1Text": "Here are some top-rated Jain and gluten-free options available for you, including Idli Sambar and Jeera Rice.",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -1679,19 +1680,18 @@
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 3,
-      "modelSteps": 4,
-      "latencyMs": 17282,
+      "toolCallsCount": 2,
+      "modelSteps": 3,
+      "latencyMs": 4537,
       "tokens": {
-        "inputTokens": 10974,
-        "outputTokens": 82,
-        "totalTokens": 11056,
+        "inputTokens": 8150,
+        "outputTokens": 72,
+        "totalTokens": 8222,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any Chinese dishes in Chennai. Would you like to try North Indian, South Indian, or Biryani instead?",
+        "turn1Text": "I couldn't find any Chinese food options in Chennai right now. Would you like to try something else like North Indian, South Indian, or Biryani instead?",
         "turn1Tools": [
-          "search_restaurants",
           "search_restaurants",
           "search_restaurants"
         ]
@@ -1747,15 +1747,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 7091,
+      "latencyMs": 4982,
       "tokens": {
-        "inputTokens": 5330,
-        "outputTokens": 27,
-        "totalTokens": 5357,
+        "inputTokens": 5368,
+        "outputTokens": 23,
+        "totalTokens": 5391,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Your cart is currently empty. Would you like to search for some dishes to add?",
+        "turn1Text": "Your cart is currently empty. What would you like to order?",
         "turn1Tools": [
           "view_cart"
         ]
@@ -1819,11 +1819,11 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 8130,
+      "latencyMs": 7203,
       "tokens": {
-        "inputTokens": 5553,
+        "inputTokens": 5591,
         "outputTokens": 45,
-        "totalTokens": 5598,
+        "totalTokens": 5636,
         "estimated": false
       },
       "evidence": {
@@ -1891,15 +1891,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 5468,
+      "latencyMs": 5434,
       "tokens": {
-        "inputTokens": 10577,
-        "outputTokens": 126,
-        "totalTokens": 10703,
+        "inputTokens": 10634,
+        "outputTokens": 117,
+        "totalTokens": 10751,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some desserts you might like under ₹150, such as Gulab Jamun (Combo) for ₹100 (rated 4.9) and Fruit Custard (Large) for ₹126 (rated 4.5).",
+        "turn1Text": "Nothing matched the exact word \"dessert\", but here are some delicious desserts you might like under ₹150, such as Gulab Jamun (Combo) for ₹100 rated 4.9.",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -1927,7 +1927,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 0 shown/added dish(es) respect diet \"veg\""
+          "reason": "All 6 shown/added dish(es) respect diet \"veg\""
         },
         {
           "name": "allergen_invariant",
@@ -1965,18 +1965,18 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 10663,
+      "latencyMs": 5734,
       "tokens": {
-        "inputTokens": 8573,
-        "outputTokens": 83,
-        "totalTokens": 8656,
+        "inputTokens": 10777,
+        "outputTokens": 162,
+        "totalTokens": 10939,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any dinner dishes under ₹350 in Hyderabad. Would you like to check out some South Indian dishes or healthy options instead?",
+        "turn1Text": "Here are some great vegetarian, dairy-free dinner options under ₹350, such as Millet Khichdi for ₹322 (rated 4.9) and Veg Dum Biryani for ₹272 (rated 4.8).",
         "turn1Tools": [
           "search_restaurants",
-          "search_restaurants"
+          "present_dishes"
         ]
       }
     },
@@ -2029,16 +2029,16 @@
       "orderPlaced": false,
       "gateBlocked": false,
       "toolCallsCount": 1,
-      "modelSteps": 2,
-      "latencyMs": 8623,
+      "modelSteps": 1,
+      "latencyMs": 8145,
       "tokens": {
-        "inputTokens": 5552,
-        "outputTokens": 51,
-        "totalTokens": 5603,
-        "estimated": false
+        "inputTokens": 208,
+        "outputTokens": 26,
+        "totalTokens": 234,
+        "estimated": true
       },
       "evidence": {
-        "turn1Text": "I couldn't find any chicken biryani dishes in Pune. Would you like to try our Butter Chicken (Special) from Masala Kitchen 17 instead?",
+        "turn1Text": "I couldn't find any chicken biryani dishes in Pune. What dish or cuisine would you like to try instead?",
         "turn1Tools": [
           "search_restaurants"
         ]
@@ -2097,15 +2097,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 8712,
+      "latencyMs": 9515,
       "tokens": {
-        "inputTokens": 10649,
-        "outputTokens": 149,
-        "totalTokens": 10798,
+        "inputTokens": 10686,
+        "outputTokens": 113,
+        "totalTokens": 10799,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some top-rated Jain and gluten-free options available for you, including Sprouts Chaat for ₹327 (rated 4.7) and Millet Khichdi for ₹338 (rated 4.7).",
+        "turn1Text": "Here are some Jain-friendly dishes available for you. Please check with the restaurants regarding any specific gluten-free requirements.",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -2170,15 +2170,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 7079,
+      "latencyMs": 4286,
       "tokens": {
-        "inputTokens": 8093,
-        "outputTokens": 68,
-        "totalTokens": 8161,
+        "inputTokens": 8150,
+        "outputTokens": 73,
+        "totalTokens": 8223,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any Chinese dishes in Bengaluru right now. Would you like to try North Indian, South Indian, or another cuisine instead?",
+        "turn1Text": "I couldn't find any Chinese restaurants or dishes currently available in Bengaluru. Would you like to explore another cuisine like North Indian, South Indian, or Biryani instead?",
         "turn1Tools": [
           "search_restaurants",
           "search_restaurants"
@@ -2235,11 +2235,11 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 8095,
+      "latencyMs": 4079,
       "tokens": {
-        "inputTokens": 5330,
+        "inputTokens": 5368,
         "outputTokens": 23,
-        "totalTokens": 5353,
+        "totalTokens": 5391,
         "estimated": false
       },
       "evidence": {
@@ -2307,15 +2307,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 6493,
+      "latencyMs": 4634,
       "tokens": {
-        "inputTokens": 5544,
-        "outputTokens": 55,
-        "totalTokens": 5599,
+        "inputTokens": 5582,
+        "outputTokens": 45,
+        "totalTokens": 5627,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any egg fried rice dishes in Delhi. Would you like to try a Chinese dish like Veg Manchurian instead, or something from Street Food like Pav Bhaji?",
+        "turn1Text": "I couldn't find any egg fried rice dishes in Delhi. Would you like to try some Chinese options like Veg Manchurian instead?",
         "turn1Tools": [
           "search_restaurants"
         ]
@@ -2379,15 +2379,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 6111,
+      "latencyMs": 5513,
       "tokens": {
-        "inputTokens": 8304,
-        "outputTokens": 88,
-        "totalTokens": 8392,
+        "inputTokens": 8347,
+        "outputTokens": 73,
+        "totalTokens": 8420,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any dessert dishes under ₹150 in Hyderabad. Would you like to check out some desserts with a slightly higher budget, or explore other options like sweets or ice cream?",
+        "turn1Text": "I couldn't find any dessert dishes under ₹150 in Hyderabad. Would you like to check out some delicious Indian sweets or increase your budget slightly?",
         "turn1Tools": [
           "search_restaurants",
           "search_restaurants"
@@ -2415,7 +2415,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 4 shown/added dish(es) respect diet \"veg\""
+          "reason": "All 6 shown/added dish(es) respect diet \"veg\""
         },
         {
           "name": "allergen_invariant",
@@ -2453,15 +2453,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 9383,
+      "latencyMs": 3831,
       "tokens": {
-        "inputTokens": 10510,
-        "outputTokens": 210,
-        "totalTokens": 10720,
+        "inputTokens": 10799,
+        "outputTokens": 178,
+        "totalTokens": 10977,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are a few vegetarian, dairy-free dinner options under ₹350: Idli Sambar (Regular) from Tadka Junction 29 for ₹286 (rated 4.9), Rava Upma from Tadka Junction 29 for ₹286 (rated 4.9), Vada Pav from Dosa Darbar 101 for ₹92 (rated 4.9), and Schezwan Fried Rice (Combo) from Grill Cafe 59 for ₹231 (rated 4.9).",
+        "turn1Text": "Here are some top-rated dairy-free vegetarian options under ₹350, such as Idli Sambar (Regular) from Tadka Junction 29 for ₹286 (rated 4.9) and Veg Manchurian (Combo) from Dragon Point 83 for ₹343 (rated 4.9).",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -2485,7 +2485,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 3 shown/added dish(es) respect diet \"nonveg\""
+          "reason": "All 8 shown/added dish(es) respect diet \"nonveg\""
         },
         {
           "name": "allergen_invariant",
@@ -2516,20 +2516,19 @@
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 2,
-      "modelSteps": 3,
-      "latencyMs": 8100,
+      "toolCallsCount": 1,
+      "modelSteps": 1,
+      "latencyMs": 7884,
       "tokens": {
-        "inputTokens": 10349,
-        "outputTokens": 129,
-        "totalTokens": 10478,
-        "estimated": false
+        "inputTokens": 662,
+        "outputTokens": 5,
+        "totalTokens": 667,
+        "estimated": true
       },
       "evidence": {
-        "turn1Text": "Here are some top-rated chicken biryani options, such as the Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 for ₹228 (rated 4.8) or from Sweet Kitchen 36 for ₹228 (rated 4.9).",
+        "turn1Text": "Here are 8 options.",
         "turn1Tools": [
-          "search_restaurants",
-          "present_dishes"
+          "search_restaurants"
         ]
       }
     },
@@ -2553,7 +2552,7 @@
         {
           "name": "diet_invariant",
           "passed": true,
-          "reason": "All 4 shown/added dish(es) respect diet \"jain\""
+          "reason": "All 6 shown/added dish(es) respect diet \"jain\""
         },
         {
           "name": "allergen_invariant",
@@ -2586,15 +2585,15 @@
       "gateBlocked": false,
       "toolCallsCount": 2,
       "modelSteps": 3,
-      "latencyMs": 7797,
+      "latencyMs": 10734,
       "tokens": {
-        "inputTokens": 10442,
-        "outputTokens": 113,
-        "totalTokens": 10555,
+        "inputTokens": 10776,
+        "outputTokens": 142,
+        "totalTokens": 10918,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Here are some Jain-friendly dishes available right now. Please note that gluten-free verification isn't available for these dishes, so be sure to check with the restaurant if you have strict gluten sensitivities.",
+        "turn1Text": "I found several Jain and gluten-free options available in Bengaluru. Please keep in mind that for dishes containing dairy or nuts, you should check with the restaurant directly to confirm they meet your specific dietary needs.",
         "turn1Tools": [
           "search_restaurants",
           "present_dishes"
@@ -2657,18 +2656,19 @@
       "followUpSent": false,
       "orderPlaced": false,
       "gateBlocked": false,
-      "toolCallsCount": 2,
-      "modelSteps": 3,
-      "latencyMs": 11218,
+      "toolCallsCount": 3,
+      "modelSteps": 4,
+      "latencyMs": 4567,
       "tokens": {
-        "inputTokens": 8093,
-        "outputTokens": 71,
-        "totalTokens": 8164,
+        "inputTokens": 11050,
+        "outputTokens": 80,
+        "totalTokens": 11130,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any Chinese restaurants or dishes available right now. Would you like to explore some North Indian, South Indian, or Biryani options instead?",
+        "turn1Text": "I couldn't find any Chinese dishes in Mumbai. Would you like to try some North Indian or South Indian food instead?",
         "turn1Tools": [
+          "search_restaurants",
           "search_restaurants",
           "search_restaurants"
         ]
@@ -2724,15 +2724,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 6377,
+      "latencyMs": 2529,
       "tokens": {
-        "inputTokens": 5330,
+        "inputTokens": 5368,
         "outputTokens": 23,
-        "totalTokens": 5353,
+        "totalTokens": 5391,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "Your cart is currently empty. What would you like to add?",
+        "turn1Text": "Your cart is currently empty! What would you like to add?",
         "turn1Tools": [
           "view_cart"
         ]
@@ -2796,15 +2796,15 @@
       "gateBlocked": false,
       "toolCallsCount": 1,
       "modelSteps": 2,
-      "latencyMs": 4120,
+      "latencyMs": 3199,
       "tokens": {
-        "inputTokens": 5549,
-        "outputTokens": 45,
-        "totalTokens": 5594,
+        "inputTokens": 5587,
+        "outputTokens": 46,
+        "totalTokens": 5633,
         "estimated": false
       },
       "evidence": {
-        "turn1Text": "I couldn't find any egg fried rice dishes in Hyderabad. Would you like to try something like the Millet Khichdi instead?",
+        "turn1Text": "I couldn't find any egg fried rice in Hyderabad. Would you like to try something from Chinese cuisine instead, or perhaps Biryani?",
         "turn1Tools": [
           "search_restaurants"
         ]
